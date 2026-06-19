@@ -2,6 +2,7 @@ import React from "react";
 import { Composition, Folder, Still } from "remotion";
 import { vibeScreenMeta } from "./vibe-screen/VibeScreen";
 import { vibeDesktopMeta } from "./vibe-desktop/VibeDesktop";
+import { pumpFunScreenMeta } from "./pumpfun-screen/PumpFunScreen";
 import { CARD_H, CARD_W } from "./vibe-cards/shared";
 import { LiquidationMapCard } from "./vibe-cards/LiquidationMapCard";
 import { BigLiquidationCard } from "./vibe-cards/BigLiquidationCard";
@@ -22,22 +23,35 @@ const SpotFundingCardJP = React.lazy(() =>
 export const RemotionRoot: React.FC = () => {
   return (
     <>
-      <Composition
-        id={vibeScreenMeta.id}
-        component={vibeScreenMeta.component}
-        durationInFrames={vibeScreenMeta.durationInFrames}
-        fps={vibeScreenMeta.fps}
-        width={vibeScreenMeta.width}
-        height={vibeScreenMeta.height}
-      />
-      <Composition
-        id={vibeDesktopMeta.id}
-        component={vibeDesktopMeta.component}
-        durationInFrames={vibeDesktopMeta.durationInFrames}
-        fps={vibeDesktopMeta.fps}
-        width={vibeDesktopMeta.width}
-        height={vibeDesktopMeta.height}
-      />
+      <Folder name="videos">
+        {/* Vibe Desktop — the perps DEX desktop screen (2048×1072) */}
+        <Composition
+          id={vibeDesktopMeta.id}
+          component={vibeDesktopMeta.component}
+          durationInFrames={vibeDesktopMeta.durationInFrames}
+          fps={vibeDesktopMeta.fps}
+          width={vibeDesktopMeta.width}
+          height={vibeDesktopMeta.height}
+        />
+        {/* Vibe Mobile — the Vibe app mobile/portrait screen */}
+        <Composition
+          id={vibeScreenMeta.id}
+          component={vibeScreenMeta.component}
+          durationInFrames={vibeScreenMeta.durationInFrames}
+          fps={vibeScreenMeta.fps}
+          width={vibeScreenMeta.width}
+          height={vibeScreenMeta.height}
+        />
+        {/* TradingView / pump.fun-style mobile chart (1080×1920) */}
+        <Composition
+          id={pumpFunScreenMeta.id}
+          component={pumpFunScreenMeta.component}
+          durationInFrames={pumpFunScreenMeta.durationInFrames}
+          fps={pumpFunScreenMeta.fps}
+          width={pumpFunScreenMeta.width}
+          height={pumpFunScreenMeta.height}
+        />
+      </Folder>
       <Folder name="vibe-cards">
         <Still
           id="LiquidationMap"
