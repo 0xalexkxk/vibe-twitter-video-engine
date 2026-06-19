@@ -34,11 +34,19 @@ export interface TradeLabels {
 
 /** Bottom trade panel — Buy/Sell, order-type tabs, risk mode, leverage, amount.
  *  Static chrome (no live data); `side` picks which of Buy/Sell is active. */
-export const TradePanel: React.FC<{ t: TradeLabels; side?: "buy" | "sell" }> = ({
+export const TradePanel: React.FC<{ t: TradeLabels; side?: "buy" | "sell"; lev?: string; balance?: string; maxLev?: number }> = ({
   t,
   side = "buy",
+  lev = "20x",
+  balance = "$2,140.00",
+  maxLev = 20,
 }) => {
   const buyActive = side === "buy";
+  // Connected state: the knob/fill sit at LEV ÷ maxLev (20/20 = far right).
+  // Track uses the same blue→pink→red gradient as desktop.
+  const levNum = parseInt(lev.replace(/[^0-9]/g, ""), 10) || 20;
+  const levP = Math.max(0.08, Math.min(1, levNum / maxLev));
+  const LEV_GRADIENT = "linear-gradient(90deg, #188AFD 0%, #FB88FF 55%, #F0334A 100%)";
   return (
     <div
       style={{
@@ -123,6 +131,8 @@ export const TradePanel: React.FC<{ t: TradeLabels; side?: "buy" | "sell" }> = (
           {/* slider track */}
           <div style={{ flex: 1, position: "relative", height: 44, display: "flex", alignItems: "center" }}>
             <div style={{ position: "absolute", left: 0, right: 0, height: 8, background: C.panel2, borderRadius: 4 }} />
+            {/* filled (connected) portion up to the set leverage — desktop gradient */}
+            <div style={{ position: "absolute", left: 0, width: `${levP * 100}%`, height: 8, borderRadius: 4, background: LEV_GRADIENT }} />
             {/* notch dots */}
             {[0.25, 0.5, 0.75, 1].map((p) => (
               <div
@@ -137,8 +147,8 @@ export const TradePanel: React.FC<{ t: TradeLabels; side?: "buy" | "sell" }> = (
                 }}
               />
             ))}
-            {/* knob at far left (1x) */}
-            <div style={{ position: "absolute", left: 0, width: 44, height: 44, borderRadius: 22, background: C.text, boxShadow: "0 0 0 6px rgba(255,255,255,0.08)" }} />
+            {/* knob at the set leverage */}
+            <div style={{ position: "absolute", left: `calc(${levP * 100}% - 22px)`, width: 44, height: 44, borderRadius: 22, background: C.text, boxShadow: "0 0 0 6px rgba(255,255,255,0.08)" }} />
           </div>
           {/* value box */}
           <div
@@ -154,7 +164,7 @@ export const TradePanel: React.FC<{ t: TradeLabels; side?: "buy" | "sell" }> = (
               padding: "0 22px",
             }}
           >
-            <span style={{ color: C.text, fontFamily: FONT_UI, fontSize: 34, fontWeight: 700 }}>1</span>
+            <span style={{ color: "#F0334A", fontFamily: FONT_UI, fontSize: 34, fontWeight: 800 }}>{levNum}</span>
             <span style={{ color: C.textMute, fontFamily: FONT_UI, fontSize: 30 }}>x</span>
           </div>
         </div>
@@ -164,7 +174,7 @@ export const TradePanel: React.FC<{ t: TradeLabels; side?: "buy" | "sell" }> = (
       <div style={{ display: "flex", alignItems: "center" }}>
         <span style={{ color: C.text, fontFamily: FONT_UI, fontSize: 32, fontWeight: 500 }}>{t.amount}</span>
         <span style={{ marginLeft: "auto", color: C.textMute, fontFamily: FONT_UI, fontSize: 30 }}>
-          {t.available} <span style={{ color: C.blue, fontWeight: 600 }}>$0.00</span>
+          {t.available} <span style={{ color: C.blue, fontWeight: 600 }}>{balance}</span>
         </span>
       </div>
     </div>

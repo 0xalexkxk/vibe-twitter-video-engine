@@ -159,8 +159,9 @@ for (let i = 0; i < 5; i++) {
   });
 }
 // God-minute pump ticks — window covers [GMT, GMT + (duration - PREV_TAIL_SEC)].
-// PREV_TAIL_SEC=5 always (engine constant). So with duration=15, pump fits 10s.
-const PUMP_DUR = cfg.duration - 5;
+// Lead-in: ≤8s → 1s, ≤16s → 2s, else 5s (matches engine.ts PREV_TAIL_SEC).
+const PREV_TAIL = cfg.duration <= 8 ? 1 : cfg.duration <= 16 ? 2 : 5;
+const PUMP_DUR = cfg.duration - PREV_TAIL;
 const PUMP_TICKS = 80;
 const liveAnchors = cfg.livePump.anchors;
 

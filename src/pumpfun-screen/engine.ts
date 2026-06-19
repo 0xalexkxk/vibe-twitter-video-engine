@@ -28,8 +28,10 @@ import type {
  * buildPricePath over the window — never a synthetic random walk.
  * ------------------------------------------------------------------ */
 
-export const PREV_TAIL_SEC = 5;
-export const WINDOW_SEC = 20;
+export const WINDOW_SEC = 15;
+// Lead-in before the god candle. Short clips get a tighter tail so the pump
+// dominates (≤8s → 1s, ≤16s → 2s); longer clips keep the full 5s tail.
+export const PREV_TAIL_SEC = WINDOW_SEC <= 8 ? 1 : WINDOW_SEC <= 16 ? 2 : 5;
 
 /** The "god minute": bucket ticks by floor(t/60); among buckets with at least
  *  ~2 ticks, pick the one with the largest intra-minute move (max/min, with
@@ -209,9 +211,14 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
     ctxPeak,
   );
 
-  // Context candles occupy slots [0 .. ctxCount-1]; live minute buckets
-  // continue from ctxCount. A bucket's slot = ctxCount + (minute - minStart).
-  const slotOfMinute = (minute: number) => ctxCount + (minute - minStart);
+  // Context candles occupy slots [0 .. ctxCount-1]; live buckets continue from
+  // ctxCount. Default: one bucket per MINUTE. When cfg.liveCandleSec is set the
+  // live region buckets at that finer interval (key 0 at T0), so the pump draws
+  // as many candles (play-forward) rather than a single god candle.
+  const LB = cfg.liveCandleSec && cfg.liveCandleSec > 0 ? cfg.liveCandleSec : 0;
+  const keyAt = (t: number) => (LB ? Math.floor((t - T0) / LB) : Math.floor(t / 60));
+  const keyStart = LB ? 0 : minStart;
+  const slotOf = (key: number) => ctxCount + (key - keyStart);
 
   // The previous-candle close hands off to the god candle's open. We seed the
   // first live bucket's open from the last context close so the chart reads
@@ -236,23 +243,23 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
 
   for (let f = 0; f < totalFrames; f++) {
     const realT = realTOf(f);
-    const minute = Math.floor(realT / 60);
-    formingMinuteAt[f] = minute;
+    const key = keyAt(realT);
+    formingMinuteAt[f] = key;
 
-    let b = buckets.get(minute);
+    let b = buckets.get(key);
     if (!b) {
-      // A new minute opens at the previous bucket's close (continuous tape).
+      // A new bucket opens at the previous bucket's close (continuous tape).
       const o = prevClose;
       b = {
-        minute,
-        slot: slotOfMinute(minute),
+        minute: key,
+        slot: slotOf(key),
         o,
         h: o,
         l: o,
         c: o,
         settled: false,
       };
-      buckets.set(minute, b);
+      buckets.set(key, b);
     }
     const price = live[f].price;
     b.c = price;
@@ -356,7 +363,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
       heldMcap = smoothMcap;
     }
     const formingMinute = formingMinuteAt[f];
-    const formingSlot = slotOfMinute(formingMinute);
+    const formingSlot = slotOf(formingMinute);
 
     const tickUp = price >= prevPrice;
     // Velocity streak: rises +1 when price is up, resets to 0 when down.
@@ -431,9 +438,9 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
       const c = ctx[i];
       pushView(i, c.o, c.h, c.l, c.c, false);
     }
-    // Live minute buckets, oldest → the forming one. Reconstruct each bucket's
-    // OHLC as of THIS frame (the forming bucket's high grows as it pumps).
-    for (let m = minStart; m <= formingMinute; m++) {
+    // Live buckets, oldest → the forming one. Reconstruct each bucket's OHLC as
+    // of THIS frame (the forming bucket's high grows as it pumps).
+    for (let m = keyStart; m <= formingMinute; m++) {
       const b = buckets.get(m);
       if (!b) continue;
       const forming = m === formingMinute;
@@ -554,7 +561,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
       // Entry marker — anchor to ~92% from the right edge so it stays at the
       // far left of the visible chart regardless of camera pan.
       entry: { mcap: launchMcap, vx: viewCount * 0.92 },
-      tfLabel: "15m",
+      tfLabel: "5m",
       axisTimes,
       tape,
       mcapPulse,

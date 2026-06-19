@@ -61,11 +61,28 @@ const LABELS = {
 } as const;
 
 // ── Per-token framing (driven by the active.json the engine renders) ──
-// make.mjs can rewrite PAIR / SUB / LEV to match the config.
-const PAIR = "GTAVI/USDC";
-const SUB = "Grand Theft Auto VI";
+// make.mjs auto-rewrites PAIR / SUB / LEV / TF to match the config you make.
+const PAIR = "BSPCX/WBNB";
+const SUB = "Baby SpaceX";
 const LEV = "20x";
-const TF = "15";
+const TF = "5";
+
+// ════════════════════════ EASY-EDIT VIDEO CONFIG ════════════════════════
+// • Token name / ticker / pair / avatar + the CHART (2K→90K shape, duration,
+//   leverage) live in  configs/bspcx.json  → edit there, then run:
+//        GEN_ONLY=1 npm run make bspcx
+//   (PAIR / SUB / LEV / TF above are auto-filled from it.)
+// • The connected-wallet UI is edited right here, no rebuild needed:
+const MOBILE = {
+  wallet: {
+    address: "0xf6FE…0Fe4", // chip — top line (wallet address)
+    label: "Vibecaps", // chip — bottom line
+    initial: "K", // profile-avatar letter
+  },
+  available: "$2,140.00", // "Available" balance shown under Amount
+  maxLeverage: 20, // slider max → the knob sits at LEV ÷ this (20/20 = full)
+  liveCandleSec: 0.6, // chart candle density (smaller = MORE candles drawn)
+} as const;
 
 export const VibeScreen: React.FC = () => {
   const frame = useCurrentFrame();
@@ -84,6 +101,9 @@ export const VibeScreen: React.FC = () => {
         fps: FPS,
         stableCamera: true,
         baseView: 95,
+        // Mobile: draw the pump as MANY fine candles (play-forward), not one
+        // god candle. Smaller = more candles. (see MOBILE config)
+        liveCandleSec: MOBILE.liveCandleSec,
       }),
     [],
   );
@@ -101,7 +121,7 @@ export const VibeScreen: React.FC = () => {
   return (
     <AbsoluteFill style={{ background: C.bg }}>
       <div style={{ display: "flex", flexDirection: "column", width: W, height: H }}>
-        <VibeHeader />
+        <VibeHeader wallet={MOBILE.wallet} />
         <MarketRow view={view} pair={PAIR} sub={SUB} lev={LEV} coinIcon={data.token.avatar} />
         <div style={{ height: TABS_H, flexShrink: 0 }}>
           <Tabs active={L.chart} labels={[L.chart, L.positions, L.orderbook]} />
@@ -119,7 +139,7 @@ export const VibeScreen: React.FC = () => {
           />
         </div>
         <div style={{ height: PANEL_H, flexShrink: 0 }}>
-          <TradePanel t={L.trade} side="buy" />
+          <TradePanel t={L.trade} side="buy" lev={LEV} balance={MOBILE.available} maxLev={MOBILE.maxLeverage} />
         </div>
       </div>
     </AbsoluteFill>

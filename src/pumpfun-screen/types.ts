@@ -103,4 +103,8 @@ export interface EngineConfig {
   /** Override the resting candle count (default 72). Desktop wants a fuller,
    *  wider view that hugs the right edge. */
   baseView?: number;
+  /** Seconds-per-live-candle. When set (>0) the live region buckets at this
+   *  fine interval instead of by minute, so the pump draws as MANY candles
+   *  (play-forward) instead of one god candle. Opt-in (mobile uses it). */
+  liveCandleSec?: number;
 }

@@ -1,0 +1,39 @@
+{
+  "name": "Baby SpaceX",
+  "ticker": "BSPCX",
+  "pair": "BSPCX/WBNB",
+  "sub": "Baby SpaceX",
+  "leverage": "20x",
+  "chartTf": "5",
+
+  "duration": 15,
+  "timeframe": "5m",
+  "language": "en",
+
+  "avatar": "vibe-desktop/bspcx.png",
+
+  "_comment": "Baby SpaceX (BSPCX/WBNB). Sits flat on a ~2K launch base, then the LIVE pump rips EXPONENTIALLY 2K → ~90K, drawn candle-by-candle (liveCandleSec) over the clip — slow at first, accelerating to the top.",
+
+  "history": {
+    "launchMcap": 2000,
+    "candleCount": 55,
+    "pattern": [
+      { "frac": 0.00, "mcap": 1700 },
+      { "frac": 0.50, "mcap": 2100 },
+      { "frac": 1.00, "mcap": 2000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.30, "mult": 2.5 },
+      { "frac": 0.55, "mult": 7 },
+      { "frac": 0.75, "mult": 17 },
+      { "frac": 0.90, "mult": 33 },
+      { "frac": 1.00, "mult": 45 }
+    ]
+  },
+
+  "poolLiquidity": 90000
+}
