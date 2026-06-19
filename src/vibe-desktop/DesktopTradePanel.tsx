@@ -13,7 +13,13 @@ import { C, FONT_UI } from "../vibe-screen/theme";
 const fmtUsd = (v: number, dp = 2) =>
   `$${v.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
 const fmtPrice = (v: number) =>
-  v < 1 ? `$${v.toFixed(6)}` : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  v >= 1e6
+    ? `$${(v / 1e6).toFixed(2)}M`
+    : v >= 1e3
+      ? `$${(v / 1e3).toFixed(1)}K`
+      : v < 1
+        ? `$${v.toFixed(6)}`
+        : `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export const DesktopTradePanel: React.FC<{
   box: { left: number; top: number; width: number };

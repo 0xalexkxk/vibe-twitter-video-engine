@@ -32,6 +32,9 @@ export const VibeChart: React.FC<{
   /** Right price-axis gutter (px). When >0, draws ladder labels + a live price
    *  tag on the right (desktop), and candles stop before it. */
   axisW?: number;
+  /** Font size for the right price-axis labels + live tag. Desktop's wide plot
+   *  reads fine at 14; the narrow portrait mobile passes a larger value. */
+  axisFontSize?: number;
 }> = ({
   view,
   width,
@@ -44,6 +47,7 @@ export const VibeChart: React.FC<{
   volFrac = 0.2,
   topInset = 44,
   axisW = 0,
+  axisFontSize = 14,
 }) => {
   const plotL = PAD_L;
   const plotR = width - PAD_R;
@@ -59,7 +63,13 @@ export const VibeChart: React.FC<{
 
   const xOf = (vx: number) => candR - (vx / view.viewCount) * plotW;
   const axisLabel = (v: number) =>
-    v < 1 ? v.toFixed(6) : v.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+    v >= 1e6
+      ? `${(v / 1e6).toFixed(2)}M`
+      : v >= 1e3
+        ? `${(v / 1e3).toFixed(1)}K`
+        : v < 1
+          ? v.toFixed(6)
+          : v.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
   const yOf = (v: number) =>
     interpolate(v, [view.scaleMin, view.scaleMax], [candBottom, candTop], {
       extrapolateLeft: "clamp",
@@ -155,26 +165,30 @@ export const VibeChart: React.FC<{
       )}
 
       {/* right price axis — evenly spaced labels + live price tag (desktop) */}
-      {axisW > 0 && (
-        <g>
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-            const y = candTop + (candH * i) / 6;
-            const v = view.scaleMax - ((view.scaleMax - view.scaleMin) * i) / 6;
-            return (
-              <text key={i} x={candR + 12} y={y + 5} fill={C.textMute} fontFamily={FONT_UI} fontSize={14} fontWeight={500}>
-                {axisLabel(v)}
+      {axisW > 0 && (() => {
+        const baseline = Math.round(axisFontSize * 0.36); // text vertical centring
+        const tagH = axisFontSize + 12;
+        return (
+          <g>
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => {
+              const y = candTop + (candH * i) / 6;
+              const v = view.scaleMax - ((view.scaleMax - view.scaleMin) * i) / 6;
+              return (
+                <text key={i} x={candR + 12} y={y + baseline} fill={C.textMute} fontFamily={FONT_UI} fontSize={axisFontSize} fontWeight={500}>
+                  {axisLabel(v)}
+                </text>
+              );
+            })}
+            {/* live price tag */}
+            <g transform={`translate(${candR + 4}, ${liveY})`}>
+              <rect x={0} y={-tagH / 2} width={axisW - 8} height={tagH} rx={4} fill={liveColor} />
+              <text x={(axisW - 8) / 2} y={baseline} fill="#0A0E1F" fontFamily={FONT_UI} fontSize={axisFontSize} fontWeight={700} textAnchor="middle">
+                {axisLabel(view.liveMcap)}
               </text>
-            );
-          })}
-          {/* live price tag */}
-          <g transform={`translate(${candR + 4}, ${liveY})`}>
-            <rect x={0} y={-11} width={axisW - 8} height={22} rx={4} fill={liveColor} />
-            <text x={(axisW - 8) / 2} y={5} fill="#0A0E1F" fontFamily={FONT_UI} fontSize={14} fontWeight={700} textAnchor="middle">
-              {axisLabel(view.liveMcap)}
-            </text>
+            </g>
           </g>
-        </g>
-      )}
+        );
+      })()}
 
       {/* pair · timeframe label */}
       {showLabel && (

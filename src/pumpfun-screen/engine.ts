@@ -29,7 +29,7 @@ import type {
  * ------------------------------------------------------------------ */
 
 export const PREV_TAIL_SEC = 5;
-export const WINDOW_SEC = 15;
+export const WINDOW_SEC = 20;
 
 /** The "god minute": bucket ticks by floor(t/60); among buckets with at least
  *  ~2 ticks, pick the one with the largest intra-minute move (max/min, with
@@ -554,7 +554,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
       // Entry marker — anchor to ~92% from the right edge so it stays at the
       // far left of the visible chart regardless of camera pan.
       entry: { mcap: launchMcap, vx: viewCount * 0.92 },
-      tfLabel: "1m",
+      tfLabel: "15m",
       axisTimes,
       tape,
       mcapPulse,
