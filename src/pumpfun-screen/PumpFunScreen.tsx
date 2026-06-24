@@ -46,9 +46,9 @@ const TfRow: React.FC<{ tf: string }> = ({ tf }) => (
     >
       {tf}
     </span>
-    <span style={{ color: C.text, fontFamily: FONT_UI, fontSize: 24 }}>市值</span>
+    <span style={{ color: C.text, fontFamily: FONT_UI, fontSize: 24 }}>Market Cap</span>
     <span style={{ color: C.textFaint, fontFamily: FONT_UI, fontSize: 24 }}>
-      / 价格
+      / Price
     </span>
     <span style={{ marginLeft: "auto", color: C.textFaint, fontSize: 26, letterSpacing: 8 }}>
       ⚙ ⤴ ⤢

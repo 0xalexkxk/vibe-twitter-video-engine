@@ -79,7 +79,7 @@ export const Header: React.FC<{ data: ChartData; view: FrameView }> = ({
           >
             {token.name}
             <span style={{ color: C.textMute, fontSize: 22, fontWeight: 400 }}>
-              1小时
+              1h
             </span>
             <span style={{ color: C.textMute, fontSize: 22 }}>⚑</span>
           </span>
@@ -121,7 +121,7 @@ export const Header: React.FC<{ data: ChartData; view: FrameView }> = ({
               lineHeight: 1,
             }}
           >
-            峰值
+            Peak
             <span style={{ fontSize: 22 }}>⇅</span>
           </span>
           <span
