@@ -1,0 +1,59 @@
+{
+  "name": "trust me, bro",
+  "ticker": "TMB",
+  "avatar": "pumpfun/tmb-avatar.png",
+
+  "duration": 12,
+  "prevTailSec": 1,
+  "timeframe": "1m",
+  "language": "en",
+
+  "_comment": "TMB pump capture: $56K -> $605K (10.8x), rip starts at second 1. Pullbacks at ~0.14 / 0.40 / 0.80 so the chart also moves down on the way up, ending at the $605K peak. Real name/ticker/avatar from GeckoTerminal.",
+
+  "history": {
+    "launchMcap": 56000,
+    "candleCount": 120,
+    "pattern": [
+      { "frac": 0.00, "mcap": 48000 },
+      { "frac": 0.55, "mcap": 53000 },
+      { "frac": 0.85, "mcap": 55000 },
+      { "frac": 1.00, "mcap": 56000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.06, "mult": 2.20 },
+      { "frac": 0.14, "mult": 1.80 },
+      { "frac": 0.28, "mult": 3.60 },
+      { "frac": 0.40, "mult": 3.00 },
+      { "frac": 0.55, "mult": 5.60 },
+      { "frac": 0.70, "mult": 7.80 },
+      { "frac": 0.80, "mult": 6.90 },
+      { "frac": 0.90, "mult": 9.60 },
+      { "frac": 1.00, "mult": 10.80 }
+    ]
+  },
+
+  "poolLiquidity": 95000,
+
+  "timelapse": {
+    "duration": 12,
+    "launchMcap": 30000,
+    "candleCount": 40,
+    "pattern": [
+      { "frac": 0.00, "mcap": 30000 },
+      { "frac": 0.11, "mcap": 100000 },
+      { "frac": 0.16, "mcap": 84000 },
+      { "frac": 0.22, "mcap": 96000 },
+      { "frac": 0.36, "mcap": 250000 },
+      { "frac": 0.43, "mcap": 205000 },
+      { "frac": 0.58, "mcap": 470000 },
+      { "frac": 0.64, "mcap": 605000 },
+      { "frac": 0.75, "mcap": 455000 },
+      { "frac": 0.85, "mcap": 540000 },
+      { "frac": 1.00, "mcap": 565000 }
+    ]
+  }
+}

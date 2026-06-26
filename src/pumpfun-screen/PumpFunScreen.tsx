@@ -7,6 +7,7 @@ import {
 } from "remotion";
 import { C, FONT_MONO, FONT_READY, FONT_UI, FPS, H, W } from "./theme";
 import { buildTimeline, playbackWindow } from "./engine";
+import { buildTimelapse } from "./timelapse";
 import { Header } from "./Header";
 import { CandleChart } from "./CandleChart";
 import { TradeTape } from "./TradeTape";
@@ -63,7 +64,10 @@ export const PumpFunScreen: React.FC = () => {
     FONT_READY().then(() => continueRender(handle));
   }, [handle]);
   const timeline = useMemo(
-    () => buildTimeline(data, { totalFrames: DURATION, fps: FPS }),
+    () =>
+      data.mode === "timelapse"
+        ? buildTimelapse(data, { totalFrames: DURATION, fps: FPS })
+        : buildTimeline(data, { totalFrames: DURATION, fps: FPS }),
     [],
   );
   const view = timeline[Math.min(frame, timeline.length - 1)];
