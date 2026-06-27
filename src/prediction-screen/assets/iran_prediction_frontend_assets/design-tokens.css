@@ -1,0 +1,14 @@
+:root {
+  --screen-bg: #000000;
+  --surface-circle: #1C1C1E;
+  --text-primary: #F5F5F7;
+  --text-secondary: #A9A9B0;
+  --text-disabled: #55565C;
+  --brand-blue: #0A84FF;
+  --chart-green: #00D451;
+  --chart-blue: #079CEE;
+  --chart-orange: #F5A623;
+  --pill-border: #F2F2F7;
+  --hairline: #202024;
+  --radius-circle: 999px;
+}

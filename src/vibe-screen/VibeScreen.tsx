@@ -62,10 +62,10 @@ const LABELS = {
 
 // ── Per-token framing (driven by the active.json the engine renders) ──
 // make.mjs can rewrite PAIR / SUB / LEV to match the config.
-const PAIR = "GTAVI/USDC";
-const SUB = "Grand Theft Auto VI";
-const LEV = "20x";
-const TF = "15";
+const PAIR = `${data.token.symbol}-USDC`;
+const SUB = LABELS[LANG].sub;
+const LEV = "40x";
+const TF = "1m";
 
 export const VibeScreen: React.FC = () => {
   const frame = useCurrentFrame();

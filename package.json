@@ -19,7 +19,8 @@
     "@remotion/google-fonts": "4.0.438",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "remotion": "4.0.438"
+    "remotion": "4.0.438",
+    "vibe-twitter-video-engine": "file:"
   },
   "devDependencies": {
     "@types/react": "19.2.7",

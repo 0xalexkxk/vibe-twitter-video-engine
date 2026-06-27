@@ -3,6 +3,7 @@ import { Composition, Folder, Still } from "remotion";
 import { vibeScreenMeta } from "./vibe-screen/VibeScreen";
 import { vibeDesktopMeta } from "./vibe-desktop/VibeDesktop";
 import { pumpFunScreenMeta } from "./pumpfun-screen/PumpFunScreen";
+import { predictionScreenMeta } from "./prediction-screen/PredictionScreen";
 import { CARD_H, CARD_W } from "./vibe-cards/shared";
 import { LiquidationMapCard } from "./vibe-cards/LiquidationMapCard";
 import { BigLiquidationCard } from "./vibe-cards/BigLiquidationCard";
@@ -50,6 +51,15 @@ export const RemotionRoot: React.FC = () => {
           fps={pumpFunScreenMeta.fps}
           width={pumpFunScreenMeta.width}
           height={pumpFunScreenMeta.height}
+        />
+        {/* Prediction market mobile screen (1080×1920) */}
+        <Composition
+          id={predictionScreenMeta.id}
+          component={predictionScreenMeta.component}
+          durationInFrames={predictionScreenMeta.durationInFrames}
+          fps={predictionScreenMeta.fps}
+          width={predictionScreenMeta.width}
+          height={predictionScreenMeta.height}
         />
       </Folder>
       <Folder name="vibe-cards">

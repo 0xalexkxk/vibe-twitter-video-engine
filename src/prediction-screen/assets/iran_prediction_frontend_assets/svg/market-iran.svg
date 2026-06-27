@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56">
+  <defs>
+    <linearGradient id="bg" x1="8" y1="3" x2="48" y2="53" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D9EEFF"/>
+      <stop offset=".48" stop-color="#70B5E9"/>
+      <stop offset="1" stop-color="#2C679E"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="15" y1="6" x2="38" y2="45" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#001B35" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <rect x="3" y="3" width="50" height="50" rx="12" fill="url(#bg)"/>
+  <path d="M13 10c9-5 19-4 31 0" stroke="url(#shine)" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+  <g filter="url(#shadow)" transform="rotate(-7 28 28)">
+    <path d="M16 14v29" stroke="#E3EBF1" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M17 15c9-3 16 5 25 2v7c-9 3-16-5-25-2Z" fill="#2AAA61"/>
+    <path d="M17 22c9-3 16 5 25 2v7c-9 3-16-5-25-2Z" fill="#F6F6F4"/>
+    <path d="M17 29c9-3 16 5 25 2v7c-9 3-16-5-25-2Z" fill="#DF2E38"/>
+    <path d="M29.5 24.7c1.7 1 2.5 2.2 2.5 3.6s-.8 2.6-2.5 3.6c-1.7-1-2.5-2.2-2.5-3.6s.8-2.6 2.5-3.6Z" fill="#D62F3A"/>
+  </g>
+</svg>
