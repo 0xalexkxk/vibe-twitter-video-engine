@@ -2,6 +2,7 @@ import React from "react";
 import { Img, staticFile } from "remotion";
 import { C, FONT_MONO, FONT_UI } from "./theme";
 import { mcapFull } from "./engine";
+import { FrogHealth } from "./FrogHealth";
 import type { ChartData, FrameView } from "./types";
 
 const CopyIcon: React.FC = () => (
@@ -101,9 +102,15 @@ export const Header: React.FC<{ data: ChartData; view: FrameView }> = ({
           </span>
         </div>
 
+        {/* Frog mascot (ported from Vibe V2 desktop) — idle-animated, parked
+            just left of the Peak multiplier. marginLeft:auto pushes it + Peak
+            to the right edge as a cluster. */}
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center" }}>
+          <FrogHealth />
+        </div>
+
         <div
           style={{
-            marginLeft: "auto",
             display: "flex",
             flexDirection: "column",
             alignItems: "flex-end",

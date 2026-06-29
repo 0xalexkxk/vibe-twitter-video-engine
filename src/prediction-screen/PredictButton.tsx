@@ -1,6 +1,7 @@
 import React from "react";
 import { useCurrentFrame } from "remotion";
 import { FONT, P } from "./theme";
+import { FrogHealth } from "./FrogHealth";
 
 export const PredictButton: React.FC = () => {
   const frame = useCurrentFrame();
@@ -14,6 +15,21 @@ export const PredictButton: React.FC = () => {
       }}
     >
       <div style={{ position: "relative" }}>
+        {/* Frog mascot perched on the CTA — the screen's strongest non-chart
+            focal point. Centered above the label so it never covers "Predict",
+            bottom overlapping the rim so it reads as seated on the button. */}
+        <div
+          style={{
+            position: "absolute",
+            left: "50%",
+            bottom: "calc(100% - 20px)",
+            transform: "translateX(-50%)",
+            zIndex: 2,
+            pointerEvents: "none",
+          }}
+        >
+          <FrogHealth height={96} />
+        </div>
         <div
           style={{
             position: "absolute",

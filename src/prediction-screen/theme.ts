@@ -1,12 +1,18 @@
 import { loadFont } from "@remotion/google-fonts/Inter";
+import { loadFont as loadMono } from "@remotion/google-fonts/ShareTechMono";
 
 const { fontFamily, waitUntilDone } = loadFont("normal", {
   subsets: ["latin"],
   weights: ["400", "500", "600", "700"],
 });
 
-export const FONT_READY = waitUntilDone;
+// Robotic monospace used for the left-side scrolling trade ticker.
+const mono = loadMono("normal", { subsets: ["latin"], weights: ["400"] });
+
+export const FONT_READY = () =>
+  Promise.all([waitUntilDone(), mono.waitUntilDone()]);
 export const FONT = fontFamily;
+export const FONT_MONO = mono.fontFamily;
 
 export const P = {
   bg: "#000000",

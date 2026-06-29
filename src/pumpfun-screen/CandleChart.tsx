@@ -6,9 +6,6 @@ import type { FrameView } from "./types";
 
 const PLOT_L = 30;
 const LADDER_W = 150;
-const WATERMARK_W = 560;
-const WATERMARK_H = 203;
-const WATERMARK_BACK_OPACITY = 0.18;
 
 export const CandleChart: React.FC<{
   view: FrameView;
@@ -79,16 +76,6 @@ export const CandleChart: React.FC<{
           </g>
         );
       })}
-
-      <image
-        href={staticFile("vibe-chart-watermark.png")}
-        x={(width - WATERMARK_W) / 2}
-        y={(plotH - WATERMARK_H) / 2}
-        width={WATERMARK_W}
-        height={WATERMARK_H}
-        opacity={WATERMARK_BACK_OPACITY}
-        preserveAspectRatio="xMidYMid meet"
-      />
 
       {view.candles.map((cd, i) => {
         const x = xOf(cd.x);

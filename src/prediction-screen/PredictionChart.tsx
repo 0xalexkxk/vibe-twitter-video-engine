@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { useCurrentFrame } from "remotion";
-import { FONT, P } from "./theme";
+import { FONT, FONT_MONO, P } from "./theme";
 import type { ChartPoint, PredictionOutcome } from "./types";
 import { formatProb, CHART_WINDOW, SCROLL_SPEED } from "./data";
 
@@ -17,6 +17,9 @@ const AMOUNTS = [
   163, 171, 173, 200, 250, 426, 500, 1024, 1527, 2048, 4205,
 ];
 const TICKER_LINE_H = 22;
+const TICKER_TOP = CHART_H * 0.65;
+const LEAD = 0; // the pumping series (July 17, orange)
+const MOM_WIN = 40; // momentum lookback in chart indices
 
 function sinHash(i: number, salt: number): number {
   return (Math.sin(i * 127.1 + salt * 311.7) * 43758.5453) % 1;
@@ -36,32 +39,118 @@ interface TickerItem {
   colorIdx: number;
   yBase: number;
   isBuy: boolean;
+  pump: number; // signed momentum at entry, normalised −1..1 (drives emphasis)
 }
 
-function buildTicker(seriesCount: number): TickerItem[] {
+// Signed momentum of the lead series at every chart index (positive = pumping).
+function computeLeadMom(chart: ChartPoint[]): number[] {
+  const n = chart.length;
+  const mom = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    const a = chart[i].values[LEAD];
+    const b = chart[Math.max(0, i - MOM_WIN)].values[LEAD];
+    mom[i] = a - b;
+  }
+  return mom;
+}
+
+// Per-frame cumulative scroll where the tape accelerates while the lead pumps.
+function buildScroll(
+  leadMom: number[],
+  maxFrame: number,
+): { scrollYAt: number[]; ref: number } {
+  const BASE_SPEED = 8;
+  const SPEED_GAIN = 1.9; // up to ~2.9x faster at peak pump
+  let peak = 1e-6;
+  for (let f = 0; f <= maxFrame; f++) {
+    const idx = Math.min(leadMom.length - 1, f * SCROLL_SPEED + CHART_WINDOW - 1);
+    if (leadMom[idx] > peak) peak = leadMom[idx];
+  }
+  const ref = peak * 0.55; // mid-pump saturates the effects to 1
+  const scrollYAt = new Array<number>(maxFrame + 1);
+  let acc = 0;
+  for (let f = 0; f <= maxFrame; f++) {
+    scrollYAt[f] = acc;
+    const idx = Math.min(leadMom.length - 1, f * SCROLL_SPEED + CHART_WINDOW - 1);
+    const up = Math.max(0, Math.min(1, leadMom[idx] / ref));
+    acc += BASE_SPEED * (1 + SPEED_GAIN * up);
+  }
+  return { scrollYAt, ref };
+}
+
+// Smallest frame whose scroll has reached `target`.
+function invScroll(scrollYAt: number[], target: number, maxFrame: number): number {
+  if (target <= 0) return 0;
+  if (scrollYAt[maxFrame] <= target) return maxFrame;
+  let lo = 0;
+  let hi = maxFrame;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (scrollYAt[mid] >= target) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+// Build the trade tape so each print is *caused* by the chart: during the pump
+// the prints turn green (buys), grow larger, glow the lead colour, and pack
+// tighter; during fades they go red and sparse.
+function buildTicker(
+  seriesCount: number,
+  leadMom: number[],
+  ref: number,
+  scrollYAt: number[],
+  maxFrame: number,
+): TickerItem[] {
   const items: TickerItem[] = [];
+  const maxScroll = scrollYAt[maxFrame] + CHART_H + TICKER_LINE_H;
   let y = 0;
   let inGroup = 0;
   let groupTarget = 3;
-  for (let i = 0; i < 3000; i++) {
-    const amtIdx = Math.floor(Math.abs(sinHash(i, 1)) * AMOUNTS.length);
-    const colIdx = Math.floor(Math.abs(sinHash(i, 2)) * seriesCount);
-    const isBuy = sinHash(i, 3) > 0.35;
+  let i = 0;
+  while (y < maxScroll && i < 24000) {
+    const entryScroll = y + TICKER_TOP - CHART_H;
+    const f = invScroll(scrollYAt, entryScroll, maxFrame);
+    const idx = Math.min(leadMom.length - 1, f * SCROLL_SPEED + CHART_WINDOW - 1);
+    const pump = Math.max(-1, Math.min(1, leadMom[idx] / ref));
+    const up = Math.max(0, pump);
+
+    // buys dominate as it pumps, sells as it fades
+    const buyP = Math.max(0.05, Math.min(0.95, 0.5 + 0.45 * pump));
+    const isBuy = Math.abs(sinHash(i, 3)) < buyP;
+
+    // bigger tickets the harder it moves (either direction)
+    const amtScale = Math.min(1, 0.3 + 0.7 * Math.abs(pump));
+    const u = Math.abs(sinHash(i, 1));
+    const biased = 1 - Math.pow(1 - u, 1 + 3 * amtScale);
+    const amtIdx = Math.min(AMOUNTS.length - 1, Math.floor(biased * AMOUNTS.length));
+
+    // during the pump most prints glow the lead colour so tape ↔ line read as one
+    const colIdx =
+      up > 0.25 && Math.abs(sinHash(i, 2)) < 0.72
+        ? LEAD
+        : Math.floor(Math.abs(sinHash(i, 2)) * seriesCount);
+
     items.push({
       dollar: formatDollar(AMOUNTS[amtIdx]),
       colorIdx: colIdx,
       yBase: y,
       isBuy,
+      pump,
     });
+
     y += TICKER_LINE_H;
     inGroup++;
     if (inGroup >= groupTarget) {
-      const gapMult =
-        sinHash(i, 99) < 0.2 ? 2.5 : sinHash(i, 99) < 0.5 ? 0.3 : 1.0;
-      y += TICKER_LINE_H * 0.6 * gapMult;
+      const g = Math.abs(sinHash(i, 99));
+      const gapMult = g < 0.2 ? 2.5 : g < 0.5 ? 0.3 : 1.0;
+      const density = 1 + 2.2 * up; // tighter clusters while pumping
+      y += (TICKER_LINE_H * 0.6 * gapMult) / density;
       inGroup = 0;
-      groupTarget = 2 + Math.floor(Math.abs(sinHash(i, 98)) * 5);
+      groupTarget =
+        2 + Math.floor(Math.abs(sinHash(i, 98)) * 5) + Math.floor(4 * up);
     }
+    i++;
   }
   return items;
 }
@@ -138,9 +227,16 @@ export const PredictionChart: React.FC<{
   const seriesColors = outcomes.map((o) => o.color);
   const seriesCount = visibleData[0]?.values.length ?? 0;
 
-  const ticker = useMemo(() => buildTicker(seriesCount), [seriesCount]);
-
-  const TICKER_SPEED = 8;
+  const maxFrame = Math.floor((chart.length - CHART_WINDOW) / SCROLL_SPEED);
+  const leadMom = useMemo(() => computeLeadMom(chart), [chart]);
+  const { scrollYAt, ref } = useMemo(
+    () => buildScroll(leadMom, maxFrame),
+    [leadMom, maxFrame],
+  );
+  const ticker = useMemo(
+    () => buildTicker(seriesCount, leadMom, ref, scrollYAt, maxFrame),
+    [seriesCount, leadMom, ref, scrollYAt, maxFrame],
+  );
 
   const { paths, endPoints } = useMemo(() => {
     if (visibleData.length < 2) return { paths: [], endPoints: [] };
@@ -203,31 +299,39 @@ export const PredictionChart: React.FC<{
     return sorted;
   }, [endPoints]);
 
-  const TICKER_TOP = CHART_H * 0.65;
-  const scrollY = frame * TICKER_SPEED;
+  // Dynamic, momentum-driven scroll (tape speeds up during the pump).
+  const fc = Math.min(frame, maxFrame);
+  const scrollY = scrollYAt[fc] ?? 0;
   const visibleTicker = ticker.filter((t) => {
     const y = t.yBase - scrollY + TICKER_TOP;
     return y > TICKER_TOP - 10 && y < CHART_H;
   });
 
-  // Momentum detection — how fast is the lead series (idx 0) moving?
-  const momentum = useMemo(() => {
-    if (visibleData.length < 10) return 0;
-    const recent = visibleData[visibleData.length - 1].values[0];
-    const earlier = visibleData[Math.max(0, visibleData.length - 40)].values[0];
-    return Math.max(0, recent - earlier); // positive = pumping
-  }, [visibleData]);
+  // Live pump signal from the precomputed lead-series momentum.
+  const leadIdx = Math.min(
+    leadMom.length - 1,
+    frame * SCROLL_SPEED + CHART_WINDOW - 1,
+  );
+  const pumpNow = Math.max(0, Math.min(1, leadMom[leadIdx] / ref));
 
-  // Flash pulse — peaks when momentum spikes, decays
-  const flashIntensity = Math.min(1, momentum / 8);
+  // Drama — flash, glow and a hand-held shake all ramp with the pump.
+  const flashIntensity = pumpNow;
   const heartbeat = Math.sin(frame * 0.25) * 0.5 + 0.5;
   const pulseT = Math.sin(frame * 0.12) * 0.5 + 0.5;
 
-  // Dot and glow scale with pump intensity
-  const pumpProgress = endPoints.length > 0 ? Math.max(0, (endPoints[0].value - 20) / 70) : 0;
-  const dotR = 5 + pulseT * 3 + pumpProgress * 3;
-  const glowR = 14 + pulseT * 8 + pumpProgress * 12 + flashIntensity * 10;
-  const glowOpacity = 0.3 + pulseT * 0.15 + flashIntensity * 0.3;
+  const pumpProgress =
+    endPoints.length > 0 ? Math.max(0, (endPoints[0].value - 20) / 70) : 0;
+  const dotR = 5 + pulseT * 3 + pumpProgress * 4 + flashIntensity * 4;
+  const glowR =
+    14 + pulseT * 8 + pumpProgress * 14 + flashIntensity * 22;
+  const glowOpacity = 0.3 + pulseT * 0.15 + flashIntensity * 0.45;
+
+  // Camera shake — subtle jitter that grows (eased) with pump intensity.
+  const shake = flashIntensity * flashIntensity;
+  const shakeX =
+    (Math.sin(frame * 1.7) * 2.4 + (Math.abs(sinHash(frame, 7)) - 0.5) * 3) *
+    shake;
+  const shakeY = Math.sin(frame * 2.3) * 1.8 * shake;
 
   if (paths.length === 0) return null;
 
@@ -238,6 +342,7 @@ export const PredictionChart: React.FC<{
         width,
         height: CHART_H,
         overflow: "hidden",
+        transform: `translate(${shakeX}px, ${shakeY}px)`,
       }}
     >
       <svg
@@ -272,10 +377,10 @@ export const PredictionChart: React.FC<{
             d={paths[0]}
             fill="none"
             stroke={seriesColors[0]}
-            strokeWidth={6 + flashIntensity * 8}
+            strokeWidth={6 + flashIntensity * 12}
             strokeLinecap="round"
             strokeLinejoin="round"
-            opacity={flashIntensity * 0.25}
+            opacity={flashIntensity * 0.38}
             filter="url(#blur)"
           />
         )}
@@ -290,7 +395,7 @@ export const PredictionChart: React.FC<{
               stroke={seriesColors[i]}
               strokeWidth={
                 isLead
-                  ? 2.5 + pumpProgress * 1.5
+                  ? 2.5 + pumpProgress * 1.5 + flashIntensity * 2
                   : isTop
                     ? 2
                     : 1.2
@@ -320,6 +425,11 @@ export const PredictionChart: React.FC<{
         const fadeIn = y < TICKER_TOP + 20 ? (y - TICKER_TOP) / 20 : 1;
         const fadeOut = y > CHART_H - 20 ? (CHART_H - y) / 20 : 1;
         const fade = Math.min(fadeIn, fadeOut);
+        const up = Math.max(0, t.pump);
+        const hot = Math.abs(t.pump); // emphasis either direction
+        const col = seriesColors[t.colorIdx];
+        // strong prints grow, brighten and glow; the dollar tints with the move
+        const glow = up > 0.4 ? `0 0 ${6 + up * 8}px ${col}` : "none";
         return (
           <div
             key={`tk-${i}`}
@@ -327,21 +437,21 @@ export const PredictionChart: React.FC<{
               position: "absolute",
               left: PAD_LEFT + 4,
               top: y,
-              fontFamily: FONT,
-              fontSize: 18,
-              fontWeight: 500,
+              fontFamily: FONT_MONO,
+              fontSize: 18 + hot * 6,
+              fontWeight: 400,
+              letterSpacing: 0.5,
               lineHeight: "20px",
               whiteSpace: "nowrap",
               fontVariantNumeric: "tabular-nums",
-              opacity: 0.85 * Math.max(0, fade),
+              opacity: (0.62 + 0.38 * hot) * Math.max(0, fade),
+              textShadow: glow,
               display: "flex",
               gap: 2,
             }}
           >
-            <span style={{ color: seriesColors[t.colorIdx] }}>
-              {t.isBuy ? "+" : "−"}
-            </span>
-            <span style={{ color: P.text }}>{t.dollar}</span>
+            <span style={{ color: col }}>{t.isBuy ? "+" : "−"}</span>
+            <span style={{ color: up > 0.5 ? col : P.text }}>{t.dollar}</span>
           </div>
         );
       })}

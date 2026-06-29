@@ -3,28 +3,6 @@ import { staticFile } from "remotion";
 import { FONT, P } from "./theme";
 import type { PredictionData } from "./types";
 
-const CircleButton: React.FC<{ icon: string; size?: number }> = ({
-  icon,
-  size = 44,
-}) => (
-  <div
-    style={{
-      width: size,
-      height: size,
-      borderRadius: size / 2,
-      background: P.surface,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-    }}
-  >
-    <img
-      src={staticFile(icon)}
-      style={{ width: size * 0.45, height: size * 0.45 }}
-    />
-  </div>
-);
-
 export const PredictionHeader: React.FC<{ data: PredictionData }> = ({
   data,
 }) => {
@@ -47,7 +25,8 @@ export const PredictionHeader: React.FC<{ data: PredictionData }> = ({
           marginBottom: 16,
         }}
       >
-        <CircleButton icon="prediction/icon-back.png" />
+        {/* back arrow removed — spacer keeps the center icon centered */}
+        <div style={{ width: 44 }} />
         <img
           src={staticFile(data.icon)}
           style={{ width: 52, height: 52, borderRadius: 12 }}

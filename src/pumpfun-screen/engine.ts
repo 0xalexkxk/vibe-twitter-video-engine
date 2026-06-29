@@ -28,8 +28,8 @@ import type {
  * buildPricePath over the window — never a synthetic random walk.
  * ------------------------------------------------------------------ */
 
-export const PREV_TAIL_SEC = 1;
-export const WINDOW_SEC = 12;
+export const PREV_TAIL_SEC = 5;
+export const WINDOW_SEC = 18;
 export const LIVE_CANDLE_SEC = 60;
 
 /** The "god minute": bucket ticks by floor(t/60); among buckets with at least
