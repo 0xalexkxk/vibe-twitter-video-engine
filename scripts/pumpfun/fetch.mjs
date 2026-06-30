@@ -27,6 +27,10 @@ const PUBLIC_DIR = resolve(ROOT, "public/pumpfun");
 const API = "https://api.geckoterminal.com/api/v2";
 const HDR = { Accept: "application/json", "User-Agent": "pumpfun-screen/1.0" };
 
+// GeckoTerminal network slug. Defaults to solana; set via `--net=bsc` (or any
+// GT network: eth, base, …) or auto-detected as bsc for 0x… EVM addresses.
+let NET = "solana";
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // GeckoTerminal free tier is ~30 req/min. Pace calls + back off hard on 429.
@@ -58,12 +62,14 @@ async function gt(path) {
 }
 
 const SOL = "So11111111111111111111111111111111111111112";
-const looksLikeAddress = (s) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s);
+const isEvmAddress = (s) => /^0x[0-9a-fA-F]{40}$/.test(s);
+const looksLikeAddress = (s) =>
+  /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s) || isEvmAddress(s);
 
 async function trendingPools() {
   const out = [];
   for (const page of [1, 2]) {
-    const d = await gt(`/networks/solana/trending_pools?page=${page}`);
+    const d = await gt(`/networks/${NET}/trending_pools?page=${page}`);
     out.push(...(d.data ?? []));
     await sleep(2200);
   }
@@ -75,7 +81,7 @@ async function resolvePool(query) {
   // 1. Try treating it as a pool address directly.
   if (looksLikeAddress(query)) {
     try {
-      const d = await gt(`/networks/solana/pools/${query}?include=base_token`);
+      const d = await gt(`/networks/${NET}/pools/${query}?include=base_token`);
       if (d?.data?.id) return query;
     } catch {
       /* not a pool address — fall through to search */
@@ -84,7 +90,7 @@ async function resolvePool(query) {
   }
   // 2. Search (works for mint address, symbol, or name).
   const d = await gt(
-    `/search/pools?query=${encodeURIComponent(query)}&network=solana`,
+    `/search/pools?query=${encodeURIComponent(query)}&network=${NET}`,
   );
   const hits = (d?.data ?? []).filter(
     (x) => x.type === "pool" && x.attributes?.address,
@@ -102,7 +108,7 @@ async function resolvePool(query) {
 async function ohlcv(pool) {
   // minute candles, up to 1000 back — enough to contain a multi-hour run-up
   const d = await gt(
-    `/networks/solana/pools/${pool}/ohlcv/minute?aggregate=1&limit=1000&currency=usd`,
+    `/networks/${NET}/pools/${pool}/ohlcv/minute?aggregate=1&limit=1000&currency=usd`,
   );
   const list = d?.data?.attributes?.ohlcv_list ?? [];
   // GeckoTerminal returns newest-first; we want oldest-first
@@ -130,15 +136,16 @@ async function ohlcv(pool) {
  */
 async function trades(pool, baseMint) {
   const d = await gt(
-    `/networks/solana/pools/${pool}/trades?trade_volume_in_usd_greater_than=0`,
+    `/networks/${NET}/pools/${pool}/trades?trade_volume_in_usd_greater_than=0`,
   );
   return (d?.data ?? [])
     .map((x) => {
       const a = x.attributes;
+      const bm = baseMint ? baseMint.toLowerCase() : null;
       let price;
-      if (baseMint && a.to_token_address === baseMint) {
+      if (bm && a.to_token_address?.toLowerCase() === bm) {
         price = Number(a.price_to_in_usd);
-      } else if (baseMint && a.from_token_address === baseMint) {
+      } else if (bm && a.from_token_address?.toLowerCase() === bm) {
         price = Number(a.price_from_in_usd);
       } else {
         // Fallback when the base mint is unknown: buy receives base (to),
@@ -220,7 +227,7 @@ async function downloadAvatar(url, destPath) {
 }
 
 async function poolMeta(pool) {
-  const d = await gt(`/networks/solana/pools/${pool}?include=base_token`);
+  const d = await gt(`/networks/${NET}/pools/${pool}?include=base_token`);
   const attr = d?.data?.attributes ?? {};
   const baseRel = d?.data?.relationships?.base_token?.data?.id;
   const inc = (d?.included ?? []).find((x) => x.id === baseRel);
@@ -238,7 +245,12 @@ async function poolMeta(pool) {
 }
 
 async function main() {
-  const arg = process.argv[2];
+  const argv = process.argv.slice(2);
+  const netArg = argv.find((a) => a.startsWith("--net="));
+  if (netArg) NET = netArg.split("=")[1];
+  const arg = argv.find((a) => !a.startsWith("--"));
+  // EVM pool address (0x…) → default to BSC unless --net overrides.
+  if (!netArg && arg && isEvmAddress(arg)) NET = "bsc";
   let pool;
 
   if (arg) {
@@ -254,9 +266,9 @@ async function main() {
     const scored = [];
     // Probe a handful of trending pools by their REAL trade stream.
     for (const p of pools.slice(0, 10)) {
-      const addr = p.attributes?.address ?? p.id.replace("solana_", "");
+      const addr = p.attributes?.address ?? p.id.replace(`${NET}_`, "");
       const baseMint =
-        p.relationships?.base_token?.data?.id?.replace("solana_", "") ?? null;
+        p.relationships?.base_token?.data?.id?.replace(`${NET}_`, "") ?? null;
       try {
         const tape = await trades(addr, baseMint);
         await sleep(2200);
@@ -311,9 +323,26 @@ async function main() {
   const lastPrice = ticks[ticks.length - 1].price;
   const mcapPerPrice = meta.mcap > 0 && lastPrice > 0 ? meta.mcap / lastPrice : 0;
 
+  // GeckoTerminal often has no image (esp. on BSC). Fall back to the token
+  // picture Dexscreener serves for the pair.
+  let avatarUrl = meta.image;
+  if (!avatarUrl) {
+    try {
+      const r = await fetch(
+        `https://api.dexscreener.com/latest/dex/pairs/${NET}/${pool}`,
+        { headers: HDR },
+      );
+      const j = await r.json();
+      const pair = (j?.pairs ?? [])[0] ?? j?.pair;
+      avatarUrl = pair?.info?.imageUrl ?? null;
+    } catch {
+      /* leave avatarUrl null */
+    }
+  }
+
   let avatarFile = null;
   if (
-    await downloadAvatar(meta.image, resolve(PUBLIC_DIR, `${ticker}-avatar.png`))
+    await downloadAvatar(avatarUrl, resolve(PUBLIC_DIR, `${ticker}-avatar.png`))
   ) {
     avatarFile = `pumpfun/${ticker}-avatar.png`;
   }
@@ -336,7 +365,7 @@ async function main() {
     ticks,
     pumpWindow,
     fetchedAt: new Date().toISOString(),
-    source: `geckoterminal:solana:${pool}`,
+    source: `geckoterminal:${NET}:${pool}`,
   };
 
   const out = resolve(DATA_DIR, `${ticker}.json`);
