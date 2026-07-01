@@ -4,6 +4,7 @@ import { vibeScreenMeta } from "./vibe-screen/VibeScreen";
 import { vibeDesktopMeta } from "./vibe-desktop/VibeDesktop";
 import { pumpFunScreenMeta } from "./pumpfun-screen/PumpFunScreen";
 import { predictionScreenMeta } from "./prediction-screen/PredictionScreen";
+import { polymarketMatchMeta } from "./polymarket-match/PolymarketMatch";
 import { CARD_H, CARD_W } from "./vibe-cards/shared";
 import { LiquidationMapCard } from "./vibe-cards/LiquidationMapCard";
 import { BigLiquidationCard } from "./vibe-cards/BigLiquidationCard";
@@ -60,6 +61,15 @@ export const RemotionRoot: React.FC = () => {
           fps={predictionScreenMeta.fps}
           width={predictionScreenMeta.width}
           height={predictionScreenMeta.height}
+        />
+        {/* Polymarket match graphic (landscape, configurable score/text/chart) */}
+        <Composition
+          id={polymarketMatchMeta.id}
+          component={polymarketMatchMeta.component}
+          durationInFrames={polymarketMatchMeta.durationInFrames}
+          fps={polymarketMatchMeta.fps}
+          width={polymarketMatchMeta.width}
+          height={polymarketMatchMeta.height}
         />
       </Folder>
       <Folder name="vibe-cards">

@@ -96,6 +96,11 @@ export interface FrameView {
   tape: TapeRow[];
   mcapPulse: number; // 0..1, spikes to 1 when a new real trade prints, decays
   peakPulse: number; // 0..1, spikes to 1 when a new all-time-high prints, decays
+  /** 0..1 envelope of how HARD the price is ripping UP right now (upward-velocity
+   *  based, normalized to the clip's hardest surge). Drives the frog mascot's
+   *  dance: it bounces energetically at the beat of the pump and goes still when
+   *  the price is flat or dumping (beat → 0). Not cumulative — it tracks momentum. */
+  frogBeat: number;
   /** 0..1 luminance pulse on the fixation anchor, synced to the 0.1 Hz breath
    *  (entrainment). Optional — only the timelapse mode drives it. */
   breathGlow?: number;

@@ -272,6 +272,27 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
   const lastForming = formingMinuteAt[totalFrames - 1];
   for (const b of buckets.values()) if (b.minute !== lastForming) b.settled = true;
 
+  // ---- Frog "beat": a 0..1 envelope of how HARD the price is ripping UP right
+  // now. Only upward moves feed it (a dump reads 0 → the frog stops), with a
+  // fast attack to catch a rip and a slow decay so its energy lingers a beat.
+  // Normalized by the clip's own hardest surge so the frog uses its full range.
+  // This replaces the old cumulative-peak "lift", which sat flat until new highs
+  // printed mid-clip — the frog now reacts to every surge, not just the top.
+  const frogBeatAt = (() => {
+    const raw = new Array<number>(totalFrames).fill(0);
+    let env = 0;
+    for (let f = 0; f < totalFrames; f++) {
+      const prev = f > 0 ? live[f - 1].price : live[0].price;
+      const dp = prev > 0 ? (live[f].price - prev) / prev : 0;
+      const up = Math.max(0, dp); // dumps contribute nothing
+      env += (up - env) * (up > env ? 0.5 : 0.12); // fast attack, slow decay
+      raw[f] = env;
+    }
+    let mx = 0;
+    for (const v of raw) if (v > mx) mx = v;
+    return raw.map((v) => (mx > 1e-12 ? Math.min(1, v / mx) : 0));
+  })();
+
   // ---- Camera: same 4-gesture thumb as before, applied as a deviation from
   // the auto-fit framing (zoom multiplies the fit view, pan scrolls it).
   // Desktop perp charts hold still — stableCamera returns a neutral track.
@@ -563,6 +584,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
       tape,
       mcapPulse,
       peakPulse,
+      frogBeat: frogBeatAt[f],
     });
   }
 

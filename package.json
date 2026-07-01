@@ -9,6 +9,8 @@
     "make": "node scripts/make.mjs",
     "render": "node scripts/render.mjs",
     "render:default": "remotion render src/index.ts PumpFunScreen out/PumpFunScreen.mp4",
+    "render:polymarket": "remotion render src/index.ts PolymarketMatch out/PolymarketMatch.mp4",
+    "still:polymarket": "remotion still src/index.ts PolymarketMatch out/PolymarketMatch.png --frame=150",
     "lint": "tsc",
     "fetch": "node scripts/pumpfun/fetch.mjs",
     "fetch:vibe": "node scripts/vibe/fetch.mjs",

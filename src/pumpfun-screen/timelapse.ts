@@ -121,11 +121,76 @@ export function buildTimelapse(
   let peakPulse = 0;
   let prevPeakDisp = -1;
 
+  // Pre-seed the tape so frame 0 already shows a full feed (7 recent prints),
+  // not a single lonely transaction that fills in over the first fractions of a
+  // second. Back-dated so their ages read as "now…1s" at the clip start.
+  {
+    const seedMcap = (candles[0].o > 0 ? candles[0].o : candles[0].c) * mp;
+    for (let i = 7; i >= 1; i--) {
+      const r = tapeRng();
+      fills.unshift({
+        realT: -i * 0.15,
+        kind: r < 0.7 ? "buy" : "sell",
+        usd: fillUsd(tapeRng),
+        mcap: seedMcap * (1 + (tapeRng() - 0.5) * 0.02),
+        n: fillCount++,
+      });
+    }
+  }
+
+  // Frog "beat" envelope (see engine.ts): how hard price is ripping up right now.
+  // Collected raw per frame, then normalized by the clip's hardest surge below.
+  const rawBeat = new Array<number>(N).fill(0);
+  let beatEnv = 0;
+
+  // ---- Time warp: don't spend equal video time on every candle. Weight each
+  // candle→candle step by its NET directional move over a ±WARP_WIN window, so
+  // sideways CHOP (which swings hard candle-to-candle but goes nowhere net) is
+  // treated as flat and FAST-FORWARDS, while the real trends (the early rip, the
+  // run to ATH) dwell and play out. Using net displacement — not per-candle
+  // |log return| — is what lets a choppy-but-flat stretch read as "flat".
+  // WARP_FLOOR = min time a dead-flat step still gets (never freezes); WARP_GAIN
+  // = extra time the most-trending step earns. Set GAIN=0 for uniform playback.
+  const WARP_FLOOR = 0.3;
+  const WARP_GAIN = 4.0;
+  const WARP_WIN = 5; // candles each side → net move measured over ~2·WIN span
+  const seg = Math.max(1, total - 1);
+  const rawAct = new Array<number>(seg).fill(0);
+  for (let i = 0; i < seg; i++) {
+    const a = candles[Math.max(0, i - WARP_WIN)].c;
+    const b = candles[Math.min(total - 1, i + 1 + WARP_WIN)].c;
+    rawAct[i] = a > 0 && b > 0 ? Math.abs(Math.log(b / a)) : 0;
+  }
+  // Smooth activity over ±2 steps so the speed eases in/out instead of jerking.
+  const smoothAct = rawAct.map((_, i) => {
+    let s = 0;
+    let n = 0;
+    for (let j = Math.max(0, i - 2); j <= Math.min(seg - 1, i + 2); j++) {
+      s += rawAct[j];
+      n++;
+    }
+    return s / n;
+  });
+  const maxAct = Math.max(1e-9, ...smoothAct);
+  const segW = smoothAct.map((a) => WARP_FLOOR + WARP_GAIN * (a / maxAct));
+  const cumW = new Array<number>(total).fill(0);
+  for (let i = 0; i < seg; i++) cumW[i + 1] = cumW[i] + segW[i];
+  const totalW = cumW[total - 1] || 1;
+  // Video progress p → fractional candle index whose cumulative weight equals p.
+  const warpExact = (pp: number): number => {
+    const target = pp * totalW;
+    let i = 0;
+    while (i < seg && cumW[i + 1] < target) i++;
+    if (i >= seg) return total - 1;
+    return i + (target - cumW[i]) / (segW[i] || 1e-9);
+  };
+
   const frames: FrameView[] = [];
   for (let f = 0; f < N; f++) {
     const p = N <= 1 ? 0 : f / (N - 1);
-    // Fractional position of the live edge along the candle series → smooth scroll.
-    const exact = p * (total - 1);
+    // Warped position of the live edge along the candle series → flat stretches
+    // scroll fast, the pumps dwell. Still a smooth fractional scroll.
+    const exact = warpExact(p);
     const liveIdx = Math.min(total - 1, Math.floor(exact));
     const grow = exact - liveIdx; // 0..1 progress of the forming candle
 
@@ -169,6 +234,11 @@ export function buildTimelapse(
 
     smoothMcap += (liveMcap - smoothMcap) * 0.2;
     const liveUp = liveMcap >= prevLive;
+    // Upward-velocity beat: only rises feed it; fast attack, slow decay.
+    const dpBeat = prevLive > 0 ? (liveMcap - prevLive) / prevLive : 0;
+    const upBeat = Math.max(0, dpBeat);
+    beatEnv += (upBeat - beatEnv) * (upBeat > beatEnv ? 0.5 : 0.12);
+    rawBeat[f] = beatEnv;
     prevLive = liveMcap;
 
     runPeak = Math.max(runPeak, formH * mp);
@@ -304,9 +374,17 @@ export function buildTimelapse(
       tape,
       mcapPulse,
       peakPulse,
+      frogBeat: 0, // normalized after the loop (needs the clip's hardest surge)
       // Fixation-anchor luminance pulse, locked to the 0.1 Hz breath.
       breathGlow: 0.5 + 0.5 * breath,
     });
+  }
+
+  // Normalize the frog beat by the clip's hardest surge so it uses its full range.
+  let maxBeat = 0;
+  for (const v of rawBeat) if (v > maxBeat) maxBeat = v;
+  if (maxBeat > 1e-12) {
+    for (let f = 0; f < N; f++) frames[f].frogBeat = Math.min(1, rawBeat[f] / maxBeat);
   }
 
   return frames;
