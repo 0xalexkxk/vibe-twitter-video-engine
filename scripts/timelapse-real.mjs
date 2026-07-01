@@ -25,17 +25,46 @@ if (!fs.existsSync(snapPath)) {
   process.exit(1);
 }
 const d = JSON.parse(fs.readFileSync(snapPath, "utf8"));
-const src = d.candles;
-if (!Array.isArray(src) || src.length < 2) {
+const all = d.candles;
+if (!Array.isArray(all) || all.length < 2) {
   console.error("Snapshot has no candles.");
   process.exit(1);
 }
 
-// Downsample real 1m candles → M buckets (proper OHLC aggregation).
+// Window to the real PUMP run-up so the rip is front-loaded (first second is the
+// pump) and we don't spend the clip on pre/post chop. WINDOW=full keeps everything.
+// The run-up = from the running-minimum low up to the all-time high.
+function pumpWindow(c) {
+  let minIdx = 0,
+    best = 1,
+    lowIdx = 0,
+    peakIdx = c.length - 1;
+  for (let j = 0; j < c.length; j++) {
+    if (c[j].l < c[minIdx].l) minIdx = j;
+    const m = c[minIdx].l > 0 ? c[j].h / c[minIdx].l : 1;
+    if (m > best) {
+      best = m;
+      lowIdx = minIdx;
+      peakIdx = j;
+    }
+  }
+  return { lowIdx, peakIdx };
+}
+let src = all;
+if (process.env.WINDOW !== "full") {
+  const { lowIdx, peakIdx } = pumpWindow(all);
+  const tail = Math.round((peakIdx - lowIdx) * 0.12); // a little settle after the peak
+  src = all.slice(lowIdx, Math.min(all.length, peakIdx + tail + 1));
+  if (src.length < 8) src = all; // fallback if the window is too thin
+}
+
+// Downsample real 1m candles → buckets (proper OHLC aggregation). Never make
+// more buckets than there are real candles, or columns would duplicate.
+const M2 = Math.min(M, src.length);
 const out = [];
-for (let i = 0; i < M; i++) {
-  const a = Math.floor((i * src.length) / M);
-  let b = Math.floor(((i + 1) * src.length) / M);
+for (let i = 0; i < M2; i++) {
+  const a = Math.floor((i * src.length) / M2);
+  let b = Math.floor(((i + 1) * src.length) / M2);
   if (b <= a) b = a + 1;
   const grp = src.slice(a, Math.min(src.length, b));
   out.push({
@@ -48,9 +77,14 @@ for (let i = 0; i < M; i++) {
   });
 }
 
-const mp = d.token.mcapPerPrice || 1;
+// GeckoTerminal sometimes reports market cap on CIRCULATING supply while
+// dexscreener (and the user) read FDV on the full ~1B pump.fun supply. Override
+// with MCAP_PER_PRICE=<supply> so the on-screen mcap matches dexscreener.
+const mp = process.env.MCAP_PER_PRICE
+  ? Number(process.env.MCAP_PER_PRICE)
+  : d.token.mcapPerPrice || 1;
 const data = {
-  token: d.token,
+  token: { ...d.token, mcapPerPrice: mp },
   pool: d.pool,
   candles: out,
   ticks: [],

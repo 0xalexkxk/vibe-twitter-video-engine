@@ -55,7 +55,6 @@ function fillUsd(rng: () => number): number {
   return v < 100 ? Math.round(v * 100) / 100 : Math.round(v);
 }
 
-const BASE_VIEW = 64; // resting visible columns (camera zoom scales it)
 const BASE_GOD_X = 4; // resting columns kept right of the live edge (camera pans it)
 
 const PHI = 1.618;
@@ -80,6 +79,11 @@ export function buildTimelapse(
   const { totalFrames: N, fps } = cfg;
   const total = candles.length;
   if (total < 2) return [];
+
+  // Adaptive framing: short series (young tokens) show fewer, fatter candles so
+  // the chart fills instead of clustering 13 candles into a 64-wide viewport.
+  const baseView = Math.max(16, Math.min(64, total + 6));
+  const minView = Math.min(48, baseView);
 
   const launchMcap = (candles[0].o > 0 ? candles[0].o : candles[0].c) * mp;
 
@@ -177,25 +181,25 @@ export function buildTimelapse(
     // Slow 0.1 Hz zoom breath on top of the hand-held camera (gentle in/out).
     const zoomBreath = 1 + breath * 0.05;
     const viewCount = Math.max(
-      48,
-      Math.min(180, Math.round(BASE_VIEW * cam.zoom * zoomBreath)),
+      minView,
+      Math.min(180, Math.round(baseView * cam.zoom * zoomBreath)),
     );
     const godX = Math.max(2, Math.min(Math.max(2, viewCount - 4), BASE_GOD_X + cam.pan));
 
-    // Visible candles: candles snap to INTEGER columns (they "tick" in one at a
-    // time like a real chart, instead of gliding continuously). Only the forming
-    // candle's height grows + the camera drifts — the rest holds still, GLUE-style.
+    // Visible candles: SMOOTH continuous scroll (fractional `exact` position) so
+    // the chart glides instead of ticking column-by-column like a typewriter. The
+    // forming candle grows + wicks in place; older candles slide off the left.
     const viewCandles: ViewCandle[] = [];
     let tMin = Infinity;
     let tMax = -Infinity;
     let liveX: number | null = null;
-    const first = Math.max(0, liveIdx - viewCount + 1);
+    const first = Math.max(0, Math.ceil(exact - viewCount + 1));
     for (let i = first; i <= liveIdx; i++) {
       const isLive = i === liveIdx;
       const c = isLive
         ? { o, h: formH, l: formL, c: formC }
         : candles[i];
-      const x = liveIdx - i + godX;
+      const x = exact - i + godX;
       viewCandles.push({
         o: c.o * mp,
         h: c.h * mp,
