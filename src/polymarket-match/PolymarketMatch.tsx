@@ -1,24 +1,13 @@
 import React from "react";
-import {
-  AbsoluteFill,
-  Easing,
-  continueRender,
-  delayRender,
-  interpolate,
-  staticFile,
-  useCurrentFrame,
-} from "remotion";
+import { AbsoluteFill, Img, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
 import { POLYMARKET_MATCH_CONFIG as match } from "./matchConfig";
 
 const WIDTH = 594;
 const HEIGHT = 440;
 const FPS = 30;
-const DURATION = 180;
+const DURATION = match.chart.durationInFrames;
 
 const RED = "#e43f4a";
-const POLY_GREEN = "#3db468";
-const GRAY = "#7b8996";
-const BLUE = "#0093fd";
 const GRID = "#242b32";
 const BG = "#15191d";
 const TEXT = "#dee3e7";
@@ -47,99 +36,189 @@ function yForPercent(percent: number) {
   return chartBox.y + (1 - percent / 100) * chartBox.h;
 }
 
+function easeOutCubic(value: number) {
+  return 1 - (1 - value) ** 3;
+}
+
+function clamp01(value: number) {
+  return Math.max(0, Math.min(1, value));
+}
+
+function deterministicNoise(seed: number) {
+  const raw = Math.sin(seed * 12.9898) * 43758.5453;
+  return raw - Math.floor(raw);
+}
+
+// Each line's trend shape comes straight from the config — edit anchors
+// in matchConfig.ts, never here. See PLAYBOOK.md for the shape rules.
+function seriesAnchors(label: string): Point[] {
+  const outcome = match.outcomes.find((entry) => entry.label === label);
+  return outcome?.anchors ?? [{ x: 0, y: 50 }, { x: 80, y: 50 }];
+}
+
+const SERIES_SEEDS = [3.7, 17.3, 29.1];
+
+function baseValueAt(anchors: Point[], x: number) {
+  if (x <= anchors[0].x) {
+    return anchors[0].y;
+  }
+  for (let i = 1; i < anchors.length; i++) {
+    if (x <= anchors[i].x) {
+      const prev = anchors[i - 1];
+      const next = anchors[i];
+      const t = next.x === prev.x ? 1 : (x - prev.x) / (next.x - prev.x);
+      return lerp(prev.y, next.y, t);
+    }
+  }
+  return anchors[anchors.length - 1].y;
+}
+
+// Real Polymarket probability lines are not smooth curves — they hold flat,
+// then jump a fraction of a percent as trades land, stair-stepping along the
+// trend. Sample the anchor trend densely and add block-held (hold-and-jump)
+// deterministic noise scaled by local volatility, dying out at the very end
+// so the board settles on exact final values.
+function buildNoisySeries(label: string): Point[] {
+  const anchors = seriesAnchors(label);
+  const seed = SERIES_SEEDS[match.outcomes.findIndex((entry) => entry.label === label)] ?? 11.9;
+  const points: Point[] = [];
+  const step = 0.32;
+  for (let x = 0; x <= 80 + 1e-6; x += step) {
+    const base = baseValueAt(anchors, x);
+    const slope = Math.abs(baseValueAt(anchors, x + 0.8) - baseValueAt(anchors, x - 0.8)) / 1.6;
+    const settle = x < 75.5 ? 1 : Math.max(0, (77.5 - x) / 2);
+    const amp = (0.7 + Math.min(2.2, slope * 0.9)) * settle;
+    const fastStep = deterministicNoise(Math.floor(x / 1.3) * 7.13 + seed) - 0.5;
+    const slowStep = deterministicNoise(Math.floor(x / 4.1) * 3.71 + seed * 13.7) - 0.5;
+    const y = base + fastStep * amp + slowStep * amp * 1.2;
+    points.push({ x: Math.min(80, x), y: Math.max(0.08, Math.min(99.95, y)) });
+  }
+  points[points.length - 1] = { x: 80, y: anchors[anchors.length - 1].y };
+  return points;
+}
+
+const seriesCache = new Map<string, Point[]>();
+
 function seriesPoints(label: string): Point[] {
-  if (label === "Draw") {
-    return [
-      { x: 0, y: 31 },
-      { x: 45, y: 31 },
-      { x: 56, y: 32 },
-      { x: 63, y: 33 },
-      { x: 67, y: 38 },
-      { x: 69.5, y: 52 },
-      { x: 71.2, y: 73 },
-      { x: 72.4, y: 88 },
-      { x: 73.6, y: 97 },
-      { x: 75.4, y: 100 },
-      { x: 80, y: 100 },
-    ];
+  let cached = seriesCache.get(label);
+  if (!cached) {
+    cached = buildNoisySeries(label);
+    seriesCache.set(label, cached);
   }
-
-  if (label === "Brazil") {
-    return [
-      { x: 0, y: 56 },
-      { x: 48, y: 56 },
-      { x: 58, y: 55 },
-      { x: 64, y: 53 },
-      { x: 67, y: 42 },
-      { x: 69.5, y: 24 },
-      { x: 71.2, y: 10 },
-      { x: 72.8, y: 4 },
-      { x: 75.4, y: 1.5 },
-      { x: 80, y: 1 },
-    ];
-  }
-
-  return [
-    { x: 0, y: 17 },
-    { x: 50, y: 17 },
-    { x: 62, y: 18 },
-    { x: 67, y: 16 },
-    { x: 70, y: 9 },
-    { x: 72.5, y: 3.8 },
-    { x: 75.4, y: 1.2 },
-    { x: 80, y: 1 },
-  ];
+  return cached;
 }
 
-function pointToScreen(point: Point) {
-  return {
-    x: chartBox.x + (point.x / 80) * (chartBox.w - 84),
-    y: yForPercent(point.y),
-  };
+const SCROLL = match.chart.scroll;
+const PLOT_W = chartBox.w - 84;
+const LIVE_RATE = (SCROLL.endX - SCROLL.startX) / DURATION;
+
+// The live tick advances linearly — regular time on the x axis, like the
+// real chart. The newest point is always pinned at the right edge of the
+// plot; history slides left underneath it.
+function liveXAt(frame: number) {
+  return SCROLL.startX + Math.max(0, frame) * LIVE_RATE;
 }
 
-function visiblePoints(points: Point[], progress: number) {
-  const maxX = progress * 80;
-  const out: Point[] = [];
-
-  for (const point of points) {
-    if (point.x <= maxX) {
-      out.push(point);
-      continue;
-    }
-
-    const prev = out[out.length - 1];
-    if (prev && point.x > prev.x) {
-      const t = (maxX - prev.x) / (point.x - prev.x);
-      out.push({ x: maxX, y: lerp(prev.y, point.y, Math.max(0, Math.min(1, t))) });
-    }
-    break;
-  }
-
-  return out.length ? out : [points[0]];
-}
-
-function pathFromPoints(points: Point[]) {
-  return points
-    .map(pointToScreen)
-    .map((point, index) => `${index === 0 ? "M" : "L"}${formatNumber(point.x)},${formatNumber(point.y)}`)
-    .join(" ");
-}
-
-function percentAt(label: string, progress: number) {
+// Series value at an absolute series-x position (0..80).
+function valueAt(label: string, dataX: number) {
   const points = seriesPoints(label);
-  const x = progress * 80;
+  const x = Math.max(points[0].x, Math.min(points[points.length - 1].x, dataX));
   let prev = points[0];
-
   for (const point of points.slice(1)) {
     if (x <= point.x) {
       const t = point.x === prev.x ? 1 : (x - prev.x) / (point.x - prev.x);
-      return Math.round(lerp(prev.y, point.y, Math.max(0, Math.min(1, t))) * 10) / 10;
+      return lerp(prev.y, point.y, Math.max(0, Math.min(1, t)));
     }
     prev = point;
   }
-
   return points[points.length - 1].y;
+}
+
+// Slice of the series inside the visible scroll window, with interpolated
+// values pinned at both window edges.
+function windowPoints(label: string, liveX: number): Point[] {
+  const start = liveX - SCROLL.windowSpan;
+  const points = seriesPoints(label);
+  const out: Point[] = [{ x: start, y: valueAt(label, start) }];
+  for (const point of points) {
+    if (point.x > start && point.x < liveX) {
+      out.push(point);
+    }
+  }
+  out.push({ x: liveX, y: valueAt(label, liveX) });
+  return out;
+}
+
+// Catmull-Rom smoothing → cubic beziers, the same rounded momentum feel as
+// the real chart's curveMonotoneX rendering.
+function smoothPathD(points: { x: number; y: number }[]) {
+  if (points.length < 3) {
+    return points.map((p, i) => `${i === 0 ? "M" : "L"}${formatNumber(p.x)},${formatNumber(p.y)}`).join(" ");
+  }
+  const d = [`M${formatNumber(points[0].x)},${formatNumber(points[0].y)}`];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const c1x = p1.x + (p2.x - p0.x) / 6;
+    const c1y = p1.y + (p2.y - p0.y) / 6;
+    const c2x = p2.x - (p3.x - p1.x) / 6;
+    const c2y = p2.y - (p3.y - p1.y) / 6;
+    d.push(
+      `C${formatNumber(c1x)},${formatNumber(c1y)},${formatNumber(c2x)},${formatNumber(c2y)},${formatNumber(
+        p2.x,
+      )},${formatNumber(p2.y)}`,
+    );
+  }
+  return d.join("");
+}
+
+function windowPath(label: string, liveX: number) {
+  const start = liveX - SCROLL.windowSpan;
+  return smoothPathD(
+    windowPoints(label, liveX).map((point) => ({
+      x: chartBox.x + ((point.x - start) / SCROLL.windowSpan) * PLOT_W,
+      y: yForPercent(point.y),
+    })),
+  );
+}
+
+// Odds shown on the board. The odometer needs a value that rolls smoothly
+// between steps while a tick is landing, then rests EXACTLY on the step —
+// otherwise digits sit half-rolled forever. Find the most recent frame
+// where the quantized value changed and ease across that step; if nothing
+// changed recently, return the settled value. `scale` sets the quantum:
+// 1 = whole percents, 10 = tenths (for the sub-1% readout).
+function displayValue(label: string, frame: number, scale: number) {
+  const at = (f: number) => Math.round(valueAt(label, liveXAt(Math.max(0, f))) * scale);
+  for (let back = 0; back < 14; back++) {
+    const f = frame - back;
+    if (f <= 0) {
+      break;
+    }
+    const before = at(f - 1);
+    const now = at(f);
+    if (now !== before) {
+      const t = Math.min(1, (frame - f) / 6);
+      return lerp(before, now, easeOutCubic(t));
+    }
+  }
+  return at(frame);
+}
+
+// Based on the captured Polymarket endpoint behavior (ring eases out over
+// ~2.25s, then rests ~1s) but amped up: the ring blooms to 10x with a
+// brighter, glowing falloff.
+function dotPulse(frame: number) {
+  const pulseFrames = 68;
+  const restFrames = 30;
+  const local = frame % (pulseFrames + restFrames);
+  if (local >= pulseFrames) {
+    return { scale: 1, opacity: 0 };
+  }
+  const t = easeOutCubic(local / pulseFrames);
+  return { scale: 1 + t * 9, opacity: (1 - t) * 0.85 };
 }
 
 export const PolymarketMatch: React.FC = () => {
@@ -150,11 +229,6 @@ export const PolymarketMatch: React.FC = () => {
   }, [fontHandle]);
 
   const frame = useCurrentFrame();
-  const revealX = interpolate(frame, match.chart.reveal.frames, match.chart.reveal.xs, {
-    easing: Easing.inOut(Easing.cubic),
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
 
   return (
     <AbsoluteFill
@@ -169,9 +243,9 @@ export const PolymarketMatch: React.FC = () => {
     >
       <FontFaces />
       <div style={{ padding: "24px 0 0" }}>
-        <Scoreboard />
+        <Scoreboard frame={frame} />
       </div>
-      <Chart frame={frame} revealX={revealX} />
+      <Chart frame={frame} />
     </AbsoluteFill>
   );
 };
@@ -213,10 +287,26 @@ function FontFaces() {
   );
 }
 
-function Scoreboard() {
+// "2H - 89" → { prefix: "2H - ", minute: 89 }; clocks without a trailing
+// number render statically.
+const CLOCK_PARTS = match.clock.match(/^(.*?)(\d+)\s*$/);
+const CLOCK_PREFIX = CLOCK_PARTS ? CLOCK_PARTS[1] : match.clock;
+const CLOCK_MINUTE = CLOCK_PARTS ? Number(CLOCK_PARTS[2]) : null;
+
+function Scoreboard({ frame }: { frame: number }) {
+  // The live indicator breathes at ~1Hz like the real one. The match minute
+  // ticks over during the settled hold near the end (the move tops out
+  // around frame 112) so it reads as its own beat instead of competing with
+  // the odds rolling mid-pump.
+  const livePulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin((frame / FPS) * Math.PI * 2));
+  // Smoothstep, not ease-out: ease-out crawls sub-pixel for several frames
+  // near the end, which reads as the digit getting stuck mid-roll.
+  // The tick lands ~1s before the end, when the board has settled.
+  const minuteT = clamp01((frame - (DURATION - 30)) / 6);
+  const minuteRoll = minuteT * minuteT * (3 - 2 * minuteT);
   return (
     <div style={{ position: "relative", height: 118 }}>
-      <Team left={66} name={match.home.name} side="brazil" />
+      <Team left={66} name={match.home.name} flag={match.home.flag} />
       <div
         style={{
           position: "absolute",
@@ -241,102 +331,92 @@ function Scoreboard() {
           color: RED,
           fontSize: 14,
           fontWeight: 600,
+          display: "flex",
+          alignItems: "center",
+          gap: 5,
         }}
       >
-        {`• ${match.clock} ⊙`}
+        <span style={{ opacity: livePulse }}>●</span>
+        {CLOCK_MINUTE === null ? (
+          <span>{match.clock}</span>
+        ) : (
+          <span style={{ display: "inline-flex", alignItems: "center" }}>
+            <span style={{ whiteSpace: "pre" }}>{CLOCK_PREFIX}</span>
+            <Odometer value={CLOCK_MINUTE + minuteRoll} suffix="" color={RED} size={14} lineHeight={18} weight={600} />
+          </span>
+        )}
+        <span>◷</span>
       </div>
-      <Team left={476} name={match.away.name} side="japan" />
+      <Team left={476} name={match.away.name} flag={match.away.flag} />
     </div>
   );
 }
 
-function Team({ left, name, side }: { left: number; name: string; side: "brazil" | "japan" }) {
+// Flags are Polymarket's own CDN assets, localized into public/ (see
+// public/polymarket-match/*.png), pre-styled emoji-flag renders.
+function Team({ left, name, flag }: { left: number; name: string; flag: string }) {
   return (
     <div style={{ position: "absolute", left, top: 2, width: 58, textAlign: "center" }}>
-      <Flag side={side} size={42} />
-      <div style={{ marginTop: 18, fontSize: 18, lineHeight: 1, fontWeight: 700, color: SOFT }}>{name}</div>
-    </div>
-  );
-}
-
-function Flag({ side, size }: { side: "brazil" | "japan"; size: number }) {
-  if (side === "brazil") {
-    return (
-      <div
+      <Img
+        src={staticFile(flag)}
         style={{
-          width: size,
-          height: size,
-          borderRadius: 6,
-          background: "#26a344",
-          position: "relative",
+          width: 46,
+          height: 46,
           display: "inline-block",
-          boxShadow: "0 0 0 1px rgba(255,255,255,0.18), 0 2px 10px rgba(0,0,0,0.45)",
-        }}
-      >
-        <div
-          style={{
-            position: "absolute",
-            left: 8,
-            top: 10,
-            width: 26,
-            height: 22,
-            background: "#f6d348",
-            transform: "rotate(45deg)",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            left: 14,
-            top: 13,
-            width: 15,
-            height: 15,
-            borderRadius: "50%",
-            background: "#2348a2",
-          }}
-        />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        borderRadius: 6,
-        background: "#f4f2ee",
-        position: "relative",
-        display: "inline-block",
-        boxShadow: "0 0 0 1px rgba(0,0,0,0.18), 0 2px 10px rgba(0,0,0,0.45)",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          left: 13,
-          top: 13,
-          width: 16,
-          height: 16,
-          borderRadius: "50%",
-          background: "#bc1f34",
+          filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.45))",
         }}
       />
+      <div style={{ marginTop: 14, fontSize: 18, lineHeight: 1, fontWeight: 700, color: SOFT }}>{name}</div>
     </div>
   );
 }
 
-function Chart({ frame, revealX }: { frame: number; revealX: number }) {
-  const progress = Math.max(0, Math.min(1, revealX / match.chart.extractedPathWidth));
+// Time ticks pinned to series-x positions; they scroll left with the data.
+const TIME_LABELS = [
+  { x: 35, label: "4:00 AM" },
+  { x: 42, label: "6:00 AM" },
+  { x: 49, label: "8:00 AM" },
+  { x: 56, label: "10:00 AM" },
+  { x: 63, label: "12:00 PM" },
+  { x: 70, label: "2:00 PM" },
+  { x: 77, label: "4:00 PM" },
+];
+
+function Chart({ frame }: { frame: number }) {
+  const liveX = liveXAt(frame);
+  const windowStart = liveX - SCROLL.windowSpan;
+  const toX = (x: number) => chartBox.x + ((x - windowStart) / SCROLL.windowSpan) * PLOT_W;
+  const liveEdgeX = chartBox.x + PLOT_W;
+
+  // Dashed tracker at the current level of the highest-probability outcome
+  // only, in that line's own color.
+  const leader = match.outcomes.reduce((best, entry) =>
+    valueAt(entry.label, liveX) > valueAt(best.label, liveX) ? entry : best,
+  );
+  const leaderY = yForPercent(valueAt(leader.label, liveX));
 
   return (
     <>
       <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} style={{ position: "absolute", inset: 0 }}>
+        <defs>
+          <filter id="pulse-glow" x="-120%" y="-120%" width="340%" height="340%">
+            <feGaussianBlur stdDeviation="3.5" />
+          </filter>
+        </defs>
         {[0, 25, 50, 75, 100].map((value) => {
           const y = yForPercent(value);
           return (
             <g key={value}>
-              <line x1={chartBox.x} x2={chartBox.x + chartBox.w} y1={y} y2={y} stroke={GRID} strokeWidth="1" opacity="0.58" />
+              <line
+                x1={chartBox.x}
+                x2={chartBox.x + chartBox.w}
+                y1={y}
+                y2={y}
+                stroke={GRID}
+                strokeWidth="1"
+                strokeDasharray="1 3"
+                opacity="0.85"
+              />
               <text x={548} y={y + 4} fill={MUTED} fontSize="14" fontWeight="700">
                 {value}%
               </text>
@@ -344,184 +424,274 @@ function Chart({ frame, revealX }: { frame: number; revealX: number }) {
           );
         })}
 
-        {["8:00 PM", "12:00 AM", "4:00 AM", "8:00 AM", "12:00 PM"].map((label, index) => (
-          <text key={label} x={45 + index * 102} y={430} fill="#2e3841" fontSize="13" fontWeight="700">
-            {label}
-          </text>
-        ))}
+        {TIME_LABELS.map((tick) => {
+          const sx = toX(tick.x);
+          if (sx < chartBox.x + 2 || sx > chartBox.x + PLOT_W - 52) {
+            return null;
+          }
+          return (
+            <text key={tick.label} x={sx} y={430} fill="#2e3841" fontSize="13" fontWeight="700">
+              {tick.label}
+            </text>
+          );
+        })}
+
+        <line
+          x1={chartBox.x}
+          x2={chartBox.x + chartBox.w}
+          y1={leaderY}
+          y2={leaderY}
+          stroke={leader.color}
+          strokeWidth="1.5"
+          strokeDasharray="6 6"
+          opacity="0.55"
+        />
 
         {match.outcomes.map((outcome) => {
-          const points = visiblePoints(seriesPoints(outcome.label), progress);
-          const end = pointToScreen(points[points.length - 1]);
+          const endY = yForPercent(valueAt(outcome.label, liveX));
+          const pulse = dotPulse(frame);
           return (
             <g key={outcome.label}>
               <path
-                d={pathFromPoints(points)}
+                d={windowPath(outcome.label, liveX)}
                 fill="transparent"
                 stroke={outcome.color}
-                strokeWidth="3"
-                opacity="0.82"
+                strokeWidth="2"
+                opacity="0.95"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-              <circle cx={end.x} cy={end.y} r="5" fill={outcome.color} />
-              <circle
-                cx={end.x}
-                cy={end.y}
-                r={interpolate((frame % 58) / 58, [0, 1], [7, 18])}
-                fill={outcome.color}
-                opacity={interpolate((frame % 58) / 58, [0, 1], [0.22, 0])}
-              />
+              <circle cx={liveEdgeX} cy={endY} r={4 * pulse.scale} fill={outcome.color} opacity={pulse.opacity} filter="url(#pulse-glow)" />
+              <circle cx={liveEdgeX} cy={endY} r="7" fill={outcome.color} opacity={pulse.opacity * 0.9} filter="url(#pulse-glow)" />
+              <circle cx={liveEdgeX} cy={endY} r="4" fill={outcome.color} />
             </g>
           );
         })}
       </svg>
-      <ChartMoneyLabels frame={frame} progress={progress} />
-      <OutcomeBlock frame={frame} revealX={revealX} />
+      <TradeFeed frame={frame} />
+      <OutcomeBlock frame={frame} />
     </>
   );
 }
 
-function outcomeRows(revealX: number) {
-  const progress = Math.max(0, Math.min(1, revealX / match.chart.extractedPathWidth));
-  const rawRows = match.outcomes.map((outcome) => {
-    const currentPercent = percentAt(outcome.label, progress);
-    const offset = outcome.label === "Draw" ? 48 : outcome.label === "Brazil" ? 36 : 30;
-    return {
-      ...outcome,
-      currentPercent,
-      y: yForPercent(currentPercent) - offset,
-    };
-  });
+const LABEL_MIN_Y = 122;
+const LABEL_MAX_Y = 420;
+const LABEL_GAP = 6;
 
-  const lowRows = rawRows.filter((outcome) => outcome.currentPercent < 5);
-  return rawRows.map((outcome) => {
-    if (outcome.currentPercent > 92) {
-      return { ...outcome, y: 116 };
-    }
-    if (outcome.currentPercent < 5) {
-      const lowIndex = lowRows.findIndex((entry) => entry.label === outcome.label);
-      return { ...outcome, y: 342 + lowIndex * 46 };
-    }
-    return {
-      ...outcome,
-      y: Math.max(126, Math.min(350, outcome.y)),
-    };
-  });
+// Anchor each label at its line's live value, then resolve collisions: push
+// overlapping labels apart top-down, then clamp the stack back inside the
+// chart bottom-up. Labels track their lines but never print over each other.
+function outcomeRows(liveX: number) {
+  const rows = match.outcomes
+    .map((outcome) => {
+      const percent = valueAt(outcome.label, liveX);
+      const compact = percent < 6;
+      const height = compact ? 46 : 54;
+      return {
+        ...outcome,
+        percent,
+        compact,
+        height,
+        y: yForPercent(percent) - height / 2,
+      };
+    })
+    .sort((a, b) => a.y - b.y);
+
+  let floor = LABEL_MIN_Y;
+  for (const row of rows) {
+    row.y = Math.max(row.y, floor);
+    floor = row.y + row.height + LABEL_GAP;
+  }
+  let ceil = LABEL_MAX_Y;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    rows[i].y = Math.min(rows[i].y, ceil - rows[i].height);
+    ceil = rows[i].y - LABEL_GAP;
+  }
+  return rows;
 }
 
-function OutcomeBlock({ frame, revealX }: { frame: number; revealX: number }) {
-  return (
-    <div style={{ position: "absolute", left: 440, top: 0, width: 130, height: HEIGHT, pointerEvents: "none" }}>
-      {outcomeRows(revealX).map((outcome) => {
-        const compact = outcome.currentPercent < 5;
-        return (
-          <div
-            key={outcome.label}
-            style={{
-              position: "absolute",
-              left: 0,
-              top: outcome.y,
-              color: outcome.color,
-              filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.44))",
-            }}
-          >
-            <div style={{ fontSize: compact ? 14 : 16, lineHeight: compact ? "16px" : "18px", fontWeight: 700 }}>
-              {outcome.label}
-            </div>
-            <RollingText
-              value={`${outcome.currentPercent}%`}
-              frame={frame}
-              color={outcome.color}
-              size={compact ? 28 : 32}
-              lineHeight={compact ? 30 : 34}
-              weight={800}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+function OutcomeBlock({ frame }: { frame: number }) {
+  const liveX = liveXAt(frame);
+  const labelX = chartBox.x + PLOT_W + 8;
 
-function pumpAmount(frame: number) {
-  return interpolate(frame, [54, 70, 108, 132], [0, 0.12, 1, 1], {
-    easing: Easing.out(Easing.cubic),
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-}
-
-function deterministicNoise(seed: number) {
-  const raw = Math.sin(seed * 12.9898) * 43758.5453;
-  return raw - Math.floor(raw);
-}
-
-function rollingMoneyValue(frame: number, index: number, base: number, peak: number) {
-  const pump = pumpAmount(frame);
-  const cadence = frame < 58 ? 18 : frame < 136 ? 5 + (index % 3) : 14;
-  const beat = Math.floor((frame + index * 3) / cadence);
-  const local = ((frame + index * 3) % cadence) / cadence;
-  const settled = Easing.out(Easing.cubic)(local);
-  const previousNoise = deterministicNoise(beat + index * 31);
-  const nextNoise = deterministicNoise(beat + 1 + index * 31);
-  const noise = lerp(previousNoise, nextNoise, settled);
-  const shake = Math.sin((frame + index * 13) / 3.6) * pump * (index % 2 === 0 ? 2.2 : -2);
-  return Math.max(1, base + (peak - base) * pump + noise * (8 + peak * 0.045) * pump + shake);
-}
-
-function moneyLabels(frame: number, progress: number) {
-  const pump = pumpAmount(frame);
-  const labels = [
-    { y: 246, base: 2, peak: 55, color: POLY_GREEN },
-    { y: 316, base: 6, peak: 86, color: POLY_GREEN },
-    { y: 350, base: 2, peak: 22, color: POLY_GREEN },
-    { y: 382, base: 8, peak: 200, color: RED },
-    { y: 405, base: 2, peak: 150, color: RED },
-    { y: 422, base: 1, peak: 27, color: GRAY },
-  ];
-
-  return labels.map((label, index) => {
-    const drift = Math.sin(progress * 13 + index * 1.7) * 2.5;
-    const pumpLift = index < 3 ? -pump * (16 + index * 5) : pump * (index === 5 ? 2 : 7);
-    const opacity = index === 5 ? 0.48 + pump * 0.2 : 0.62 + pump * 0.26;
-    return {
-      ...label,
-      value: rollingMoneyValue(frame, index, label.base, label.peak),
-      y: Math.min(408, label.y + drift + pumpLift),
-      opacity,
-    };
-  });
-}
-
-function ChartMoneyLabels({ frame, progress }: { frame: number; progress: number }) {
-  const labels = moneyLabels(frame, progress);
   return (
     <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-      {labels.map((label, index) => (
+      {outcomeRows(liveX).map((outcome) => (
         <div
-          key={`${label.peak}-${index}`}
+          key={outcome.label}
           style={{
             position: "absolute",
-            left: 30,
-            top: label.y - 11,
-            height: 24,
-            display: "flex",
-            alignItems: "center",
-            color: label.color,
-            opacity: label.opacity,
-            textShadow: "0 1px 4px rgba(0,0,0,0.56)",
+            left: labelX,
+            top: outcome.y,
+            color: outcome.color,
+            filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.44))",
           }}
         >
-          <RollingText value={`+ $${Math.round(label.value)}`} frame={frame + index * 2} color={label.color} size={13} lineHeight={14} weight={800} />
+          <div
+            style={{
+              fontSize: outcome.compact ? 14 : 16,
+              lineHeight: outcome.compact ? "16px" : "18px",
+              fontWeight: 700,
+            }}
+          >
+            {outcome.label}
+          </div>
+          <Odometer
+            // Below 1% the board reads in tenths ("0.1%") like the real
+            // site. Cap the tenths at 9 so the handoff from "1%" never
+            // flashes a two-digit "0.10%".
+            value={
+              outcome.percent < 1
+                ? Math.min(9, displayValue(outcome.label, frame, 10))
+                : displayValue(outcome.label, frame, 1)
+            }
+            prefix={outcome.percent < 1 ? "0." : undefined}
+            suffix="%"
+            color={outcome.color}
+            size={outcome.compact ? 26 : 30}
+            lineHeight={outcome.compact ? 28 : 32}
+            weight={800}
+          />
         </div>
       ))}
     </div>
   );
 }
 
-function numericSlotTarget(value: number, place: number) {
-  return value / place - Math.floor(value / (place * 10)) * 10;
+const WINNER = match.outcomes.reduce((best, entry) => (entry.percent > best.percent ? entry : best));
+
+// Steepest leg of the winning line, so the feed intensity self-calibrates
+// to whatever size the move is (an 18-point jump bursts just as hard as a
+// 67-point one).
+const WINNER_MAX_SLOPE = (() => {
+  const anchors = seriesAnchors(WINNER.label);
+  let max = 0.1;
+  for (let i = 1; i < anchors.length; i++) {
+    const dx = anchors[i].x - anchors[i - 1].x;
+    if (dx > 0.01) {
+      max = Math.max(max, Math.abs(anchors[i].y - anchors[i - 1].y) / dx);
+    }
+  }
+  return max;
+})();
+
+// Trade-flow intensity follows the actual acceleration of the winning line
+// at the live tick: steep leg = fast, big prints; pullback or flat = lull.
+function flowIntensity(liveX: number) {
+  const anchors = seriesAnchors(WINNER.label);
+  const slope = Math.abs(baseValueAt(anchors, liveX + 0.7) - baseValueAt(anchors, liveX - 0.7)) / 1.4;
+  return clamp01((slope / (WINNER_MAX_SLOPE * 0.7)) ** 0.8);
+}
+
+// `rise` is this print's distance above the previous one (organic, varied —
+// real activity labels don't sit in uniform slots), `cum` its cumulative
+// pixel position along the tape.
+type FeedEvent = { frame: number; amount: number; label: string; color: string; rise: number; cum: number };
+
+// Deterministic schedule of trades for the left-side feed. A constant busy
+// flow of small orders when the chart drifts, a dense stream of bigger buys
+// during the pump. Each print wears the color of the outcome being bought,
+// so the pump reads as everyone piling onto the winning side.
+function buildFeedEvents(): FeedEvent[] {
+  const winner = WINNER;
+  const others = match.outcomes.filter((entry) => entry.label !== winner.label);
+  const events: FeedEvent[] = [];
+  let frame = 6;
+  let index = 0;
+  let cum = 0;
+  while (frame < DURATION) {
+    const intensity = flowIntensity(liveXAt(frame));
+    const gapNoise = deterministicNoise(index * 7.31 + 1.7);
+    const amountNoise = deterministicNoise(index * 3.97 + 9.2);
+    const sideNoise = deterministicNoise(index * 5.53 + 4.4);
+    const calmAmount = 2 + amountNoise * 26;
+    const pumpBuy = (40 + amountNoise * amountNoise * 1400) * (0.3 + intensity * 0.7);
+    // Pre-pump the flow is spread across all three books; once the move
+    // starts, ~90% of prints are buys of the outcome that is running.
+    const winnerShare = 0.28 + intensity * 0.64;
+    const outcome =
+      sideNoise < winnerShare
+        ? winner
+        : others[sideNoise < winnerShare + (1 - winnerShare) * 0.55 ? 0 : others.length - 1] ?? winner;
+    const rise = 13 + deterministicNoise(index * 2.77 + 3.1) * 9;
+    cum += rise;
+    events.push({
+      frame,
+      amount: Math.max(1, Math.round(lerp(calmAmount, pumpBuy, intensity))),
+      label: outcome.label,
+      color: outcome.color,
+      rise,
+      cum,
+    });
+    frame += Math.max(1, Math.round(lerp(4 + gapNoise * 4, 1 + gapNoise * 2, intensity)));
+    index += 1;
+  }
+  return events;
+}
+
+const FEED_EVENTS = buildFeedEvents();
+const FEED_BASE_Y = 400;
+const FEED_SPAN_PX = 155;
+const FEED_FADE_PX = 42;
+
+// A live transaction tape: each print keeps its own organic distance from
+// its neighbors (the `rise` baked into the event) and the whole column
+// glides up together as new trades arrive — irregular margins like the real
+// feed, scroll speed following the trade rate.
+function TradeFeed({ frame }: { frame: number }) {
+  let newestIndex = -1;
+  for (let i = FEED_EVENTS.length - 1; i >= 0; i--) {
+    if (FEED_EVENTS[i].frame <= frame) {
+      newestIndex = i;
+      break;
+    }
+  }
+  if (newestIndex < 0) {
+    return null;
+  }
+  const newest = FEED_EVENTS[newestIndex];
+  // Ease the push over at most 6 frames, but never longer than the gap to
+  // the previous print — at burst cadence the column keeps gliding smoothly
+  // instead of stuttering on every arrival.
+  const previous = FEED_EVENTS[newestIndex - 1];
+  const enterWindow = previous ? Math.min(6, Math.max(1, newest.frame - previous.frame)) : 6;
+  const enter = easeOutCubic(Math.min(1, (frame - newest.frame) / enterWindow));
+  const scrollPx = (previous ? previous.cum : 0) + enter * newest.rise;
+
+  return (
+    <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+      {FEED_EVENTS.slice(Math.max(0, newestIndex - 11), newestIndex + 1).map((event) => {
+        const risePx = scrollPx - event.cum;
+        const fadeIn = easeOutCubic(Math.min(1, (frame - event.frame) / 6));
+        const fadeOut = clamp01((FEED_SPAN_PX - risePx) / FEED_FADE_PX);
+        const opacity = fadeIn * fadeOut * (0.95 - Math.max(0, risePx) * 0.003);
+        if (opacity <= 0.01) {
+          return null;
+        }
+        // Whale prints hit harder — a touch bigger and bolder, so a burst
+        // of large buys visibly lands with the move.
+        const whale = event.amount >= 400;
+        return (
+          <div
+            key={event.frame}
+            style={{
+              position: "absolute",
+              left: 30,
+              top: FEED_BASE_Y - risePx - 8,
+              color: event.color,
+              opacity,
+              fontSize: whale ? 14 : 12.5,
+              fontWeight: whale ? 800 : 700,
+              fontVariantNumeric: "tabular-nums",
+              textShadow: "0 1px 4px rgba(0,0,0,0.7)",
+            }}
+          >
+            {`+ $${event.amount.toLocaleString("en-US")}`}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function closestDigitOffset(digit: number, target: number) {
@@ -531,75 +701,92 @@ function closestDigitOffset(digit: number, target: number) {
   return raw;
 }
 
-function RollingText({
+// Odometer digits driven by a continuous value: each column translates to
+// exactly the digit of the current value, rolling through neighbors while
+// the value moves and sitting pixel-crisp once it stops.
+function Odometer({
   value,
-  frame,
+  prefix,
+  suffix,
   color,
   size,
   lineHeight,
   weight,
 }: {
-  value: string;
-  frame: number;
+  value: number;
+  prefix?: string;
+  suffix: string;
   color: string;
   size: number;
   lineHeight: number;
   weight: number;
 }) {
-  const integer = Number(value.replace(/[^0-9]/g, "")) || 0;
-  const cadence = size > 20 ? 9 : 5;
-  const settle = Easing.out(Easing.cubic)((frame % cadence) / cadence);
-  const animatedInteger = integer + settle * 0.18;
-  let digitIndex = 0;
+  const display = Math.max(0, value);
+  // Size the slots off the rounded value so the leading digit is already
+  // there while rolling across a magnitude boundary (99 → 100), instead of
+  // reading "00%" until the roll completes.
+  const digitCount = String(Math.max(0, Math.round(display))).length;
+  const slotWidth = Math.ceil(size * 0.58);
 
   return (
-    <div style={{ display: "inline-flex", alignItems: "center", height: lineHeight, fontSize: size, lineHeight: `${lineHeight}px`, fontWeight: weight }}>
-      {[...value].map((char, index) => {
-        if (!/[0-9]/.test(char)) {
-          return (
-            <span key={`${char}-${index}`} style={{ display: "inline-block", height: lineHeight, color }}>
-              {char}
-            </span>
-          );
-        }
-
-        const digitsToRight = value.slice(index + 1).replace(/[^0-9]/g, "").length;
-        const place = 10 ** digitsToRight;
-        const target = numericSlotTarget(animatedInteger, place);
-        const width = size > 20 ? 18 : 8;
-        digitIndex += 1;
-
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        height: lineHeight,
+        fontSize: size,
+        lineHeight: `${lineHeight}px`,
+        fontWeight: weight,
+        color,
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      {prefix ? <span style={{ display: "inline-block", height: lineHeight }}>{prefix}</span> : null}
+      {Array.from({ length: digitCount }, (_, slot) => {
+        const place = 10 ** (digitCount - 1 - slot);
+        // The lowest digit tracks the value continuously; higher digits sit
+        // still and roll only during the final unit below them (…9.x → …0),
+        // in sync with the wrapping digits — like a mechanical odometer.
+        // Keyed off the fractional transit, NOT the lower digit's value, so
+        // a settled value ending in 9 (e.g. "89") never sits half-rolled.
+        const carry = place === 1 ? 0 : clamp01((display % place) - (place - 1));
+        const target = place === 1 ? display % 10 : ((Math.floor(display / place) % 10) + carry) % 10;
         return (
           <span
-            key={`${index}-${digitIndex}`}
+            key={digitCount - slot}
             style={{
               position: "relative",
               display: "inline-block",
-              width,
+              width: slotWidth,
               height: lineHeight,
               overflow: "hidden",
-              color,
-              fontVariantNumeric: "tabular-nums",
             }}
           >
-            {Array.from({ length: 10 }, (_, digit) => (
-              <span
-                key={digit}
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  transform: `translateY(${closestDigitOffset(digit, target) * lineHeight}px)`,
-                }}
-              >
-                {digit}
-              </span>
-            ))}
+            {Array.from({ length: 10 }, (_, digit) => {
+              const offset = closestDigitOffset(digit, target);
+              if (Math.abs(offset) > 1.2) {
+                return null;
+              }
+              return (
+                <span
+                  key={digit}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    transform: `translateY(${offset * lineHeight}px)`,
+                  }}
+                >
+                  {digit}
+                </span>
+              );
+            })}
           </span>
         );
       })}
+      {suffix ? <span style={{ display: "inline-block", height: lineHeight }}>{suffix}</span> : null}
     </div>
   );
 }
@@ -611,4 +798,35 @@ export const polymarketMatchMeta = {
   fps: FPS,
   width: WIDTH,
   height: HEIGHT,
+};
+
+// Stacked format: the market chart reacting up top, the goal broadcast
+// frame below — two separated panels in one portrait canvas. Photo and
+// its height come from `stacked` in matchConfig.ts.
+const DIVIDER_H = 2;
+const PHOTO_H = match.stacked.photoHeight;
+const STACK_HEIGHT = HEIGHT + DIVIDER_H + PHOTO_H;
+
+export const PolymarketMatchStacked: React.FC = () => {
+  return (
+    <AbsoluteFill style={{ width: WIDTH, height: STACK_HEIGHT, background: BG }}>
+      <div style={{ position: "relative", width: WIDTH, height: HEIGHT }}>
+        <PolymarketMatch />
+      </div>
+      <div style={{ height: DIVIDER_H, background: "#000" }} />
+      <Img
+        src={staticFile(match.stacked.photo)}
+        style={{ width: WIDTH, height: PHOTO_H, objectFit: "cover", display: "block" }}
+      />
+    </AbsoluteFill>
+  );
+};
+
+export const polymarketMatchStackedMeta = {
+  id: "PolymarketMatchStacked",
+  component: PolymarketMatchStacked,
+  durationInFrames: DURATION,
+  fps: FPS,
+  width: WIDTH,
+  height: STACK_HEIGHT,
 };

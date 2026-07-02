@@ -182,3 +182,18 @@ Hits **GeckoTerminal** (`api.geckoterminal.com`, no key, ~30 req/min — it pace
 ## Remotion domain knowledge
 
 For Remotion APIs you don't already know — interpolation curves, springs, fonts, charts, sequencing, measuring text, `calculateMetadata`, transitions — load the **`remotion-best-practices`** skill at [`.agents/skills/remotion-best-practices/SKILL.md`](.agents/skills/remotion-best-practices/SKILL.md). It carries a rule file per topic with worked examples. Read the specific rule file before inventing a pattern.
+
+## PolymarketMatch — the live sports-market composition
+
+A separate composition family (`PolymarketMatch` 594×440 and
+`PolymarketMatchStacked` chart + photo) that replays a Polymarket match
+market reacting live to a goal: scrolling zoomed chart, rolling odds
+odometers, trade tape, pulsing endpoints.
+
+**Everything is config-driven.** To make a new video, edit
+`src/polymarket-match/matchConfig.ts` and follow
+[`src/polymarket-match/PLAYBOOK.md`](src/polymarket-match/PLAYBOOK.md) —
+the step-by-step recipe (flags scraping, photo sizing, anchor shape rules,
+timing math, verification frames, render commands). Do not edit
+`PolymarketMatch.tsx` for routine changes; the playbook's "Do NOT touch"
+list explains which parts encode hard-won animation fixes.

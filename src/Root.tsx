@@ -4,7 +4,7 @@ import { vibeScreenMeta } from "./vibe-screen/VibeScreen";
 import { vibeDesktopMeta } from "./vibe-desktop/VibeDesktop";
 import { pumpFunScreenMeta } from "./pumpfun-screen/PumpFunScreen";
 import { predictionScreenMeta } from "./prediction-screen/PredictionScreen";
-import { polymarketMatchMeta } from "./polymarket-match/PolymarketMatch";
+import { polymarketMatchMeta, polymarketMatchStackedMeta } from "./polymarket-match/PolymarketMatch";
 import { CARD_H, CARD_W } from "./vibe-cards/shared";
 import { LiquidationMapCard } from "./vibe-cards/LiquidationMapCard";
 import { BigLiquidationCard } from "./vibe-cards/BigLiquidationCard";
@@ -70,6 +70,15 @@ export const RemotionRoot: React.FC = () => {
           fps={polymarketMatchMeta.fps}
           width={polymarketMatchMeta.width}
           height={polymarketMatchMeta.height}
+        />
+        {/* Polymarket match + goal photo below, stacked in one canvas */}
+        <Composition
+          id={polymarketMatchStackedMeta.id}
+          component={polymarketMatchStackedMeta.component}
+          durationInFrames={polymarketMatchStackedMeta.durationInFrames}
+          fps={polymarketMatchStackedMeta.fps}
+          width={polymarketMatchStackedMeta.width}
+          height={polymarketMatchStackedMeta.height}
         />
       </Folder>
       <Folder name="vibe-cards">
