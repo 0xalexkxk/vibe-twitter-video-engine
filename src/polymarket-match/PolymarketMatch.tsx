@@ -2,169 +2,38 @@ import React from "react";
 import {
   AbsoluteFill,
   Easing,
-  Img,
   continueRender,
   delayRender,
   interpolate,
   staticFile,
   useCurrentFrame,
 } from "remotion";
-import extractedChart from "./extracted-chart-svg.json";
 import { POLYMARKET_MATCH_CONFIG as match } from "./matchConfig";
 
-const WIDTH = 1107;
-const HEIGHT = 625;
+const WIDTH = 594;
+const HEIGHT = 440;
 const FPS = 30;
-const DURATION = 360;
+const DURATION = 180;
 
-const RED = "#df1f2d";
-const GRAY = "#7a8493";
-const BLUE = "#1c7de8";
-const GRID = "#d6dde7";
-const TEXT = "#111827";
-const MUTED = "#6b7280";
+const RED = "#e43f4a";
+const POLY_GREEN = "#3db468";
+const GRAY = "#7b8996";
+const BLUE = "#0093fd";
+const GRID = "#242b32";
+const BG = "#15191d";
+const TEXT = "#dee3e7";
+const MUTED = "#7b8996";
+const SOFT = "#bbc4cd";
 const FONT_STACK = "openSauce, Arial, sans-serif";
 
 const chartBox = {
-  x: 30,
-  y: 360,
-  w: 1012,
-  h: 145,
+  x: 18,
+  y: 150,
+  w: 522,
+  h: 274,
 };
 
-type ExtractedChartPath = {
-  label: string | null;
-  role: "base" | "shadow" | "shimmer" | string;
-  stroke: string | null;
-  strokeWidth: number;
-  strokeOpacity: string | null;
-  pathLength: string | null;
-  strokeDasharray: string | null;
-  strokeDashoffset: string | null;
-  clipPath: string | null;
-  shapeRendering: string | null;
-  d: string;
-};
-
-const exactChartPaths = (
-  extractedChart.paths.filter((path: { role: string }) => path.role === "base") as ExtractedChartPath[]
-).map((path) => ({
-  ...path,
-  // The DR Congo series is captured with a null label; give it back its identity
-  // so it renders as the third line/dot instead of being dropped.
-  label: path.label ?? "DR Congo",
-  stroke: path.stroke ?? BLUE,
-}));
-
-const exactChartUnderlays = extractedChart.paths.filter(
-  (path: { role: string; label: string | null }) => path.role === "shadow" && path.label === "shadow-base",
-) as ExtractedChartPath[];
-
-const exactChartShimmers = extractedChart.paths.filter(
-  (path: { role: string; label: string | null }) => path.role === "shimmer" && path.label,
-) as ExtractedChartPath[];
-
-type CubicSegment = {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  x3: number;
-  y3: number;
-};
-
-function parseCubicPath(d: string) {
-  const values = d.match(/[MC,]?(-?\d+(?:\.\d+)?)/g)?.map((value) => Number(value.replace(/[MC,]/g, ""))) ?? [];
-  if (values.length < 8) {
-    return [];
-  }
-
-  const segments: CubicSegment[] = [];
-  let cursor = 2;
-  let x0 = values[0];
-  let y0 = values[1];
-
-  while (cursor + 5 < values.length) {
-    const segment = {
-      x0,
-      y0,
-      x1: values[cursor],
-      y1: values[cursor + 1],
-      x2: values[cursor + 2],
-      y2: values[cursor + 3],
-      x3: values[cursor + 4],
-      y3: values[cursor + 5],
-    };
-    segments.push(segment);
-    x0 = segment.x3;
-    y0 = segment.y3;
-    cursor += 6;
-  }
-
-  return segments;
-}
-
-const chartPathSegments = new Map(exactChartPaths.map((path) => [path.label, parseCubicPath(path.d)]));
-
-function easeOutCubic(value: number) {
-  return 1 - (1 - value) ** 3;
-}
-
-function yForPercent(percent: number) {
-  return chartBox.y + (1 - percent / 100) * chartBox.h;
-}
-
-function asset(path: string) {
-  return staticFile(path);
-}
-
-function cubicPoint(a: number, b: number, c: number, d: number, t: number) {
-  const mt = 1 - t;
-  return mt ** 3 * a + 3 * mt ** 2 * t * b + 3 * mt * t ** 2 * c + t ** 3 * d;
-}
-
-function pathYAtX(label: string, x: number) {
-  const segments = chartPathSegments.get(label) ?? [];
-  if (!segments.length) {
-    return 0;
-  }
-
-  const targetX = Math.max(0, Math.min(match.chart.extractedPathWidth, x));
-  const segment = segments.find((entry) => targetX >= entry.x0 && targetX <= entry.x3) ?? segments[segments.length - 1];
-
-  let low = 0;
-  let high = 1;
-  for (let index = 0; index < 18; index++) {
-    const mid = (low + high) / 2;
-    const midX = cubicPoint(segment.x0, segment.x1, segment.x2, segment.x3, mid);
-    if (midX < targetX) {
-      low = mid;
-    } else {
-      high = mid;
-    }
-  }
-
-  const t = (low + high) / 2;
-  return cubicPoint(segment.y0, segment.y1, segment.y2, segment.y3, t);
-}
-
-function findSegmentT(segment: CubicSegment, targetX: number) {
-  let low = 0;
-  let high = 1;
-  for (let index = 0; index < 20; index++) {
-    const mid = (low + high) / 2;
-    const midX = cubicPoint(segment.x0, segment.x1, segment.x2, segment.x3, mid);
-    if (midX < targetX) {
-      low = mid;
-    } else {
-      high = mid;
-    }
-  }
-
-  return (low + high) / 2;
-}
+type Point = { x: number; y: number };
 
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
@@ -174,68 +43,103 @@ function formatNumber(value: number) {
   return Number(value.toFixed(3));
 }
 
-function trimPathToX(d: string, x: number) {
-  const targetX = Math.max(0, Math.min(match.chart.extractedPathWidth, x));
-  if (targetX >= match.chart.extractedPathWidth - 0.001) {
-    return d;
+function yForPercent(percent: number) {
+  return chartBox.y + (1 - percent / 100) * chartBox.h;
+}
+
+function seriesPoints(label: string): Point[] {
+  if (label === "Draw") {
+    return [
+      { x: 0, y: 31 },
+      { x: 45, y: 31 },
+      { x: 56, y: 32 },
+      { x: 63, y: 33 },
+      { x: 67, y: 38 },
+      { x: 69.5, y: 52 },
+      { x: 71.2, y: 73 },
+      { x: 72.4, y: 88 },
+      { x: 73.6, y: 97 },
+      { x: 75.4, y: 100 },
+      { x: 80, y: 100 },
+    ];
   }
 
-  const segments = parseCubicPath(d);
-  if (!segments.length) {
-    return d;
+  if (label === "Brazil") {
+    return [
+      { x: 0, y: 56 },
+      { x: 48, y: 56 },
+      { x: 58, y: 55 },
+      { x: 64, y: 53 },
+      { x: 67, y: 42 },
+      { x: 69.5, y: 24 },
+      { x: 71.2, y: 10 },
+      { x: 72.8, y: 4 },
+      { x: 75.4, y: 1.5 },
+      { x: 80, y: 1 },
+    ];
   }
 
-  const output = [`M${formatNumber(segments[0].x0)},${formatNumber(segments[0].y0)}`];
+  return [
+    { x: 0, y: 17 },
+    { x: 50, y: 17 },
+    { x: 62, y: 18 },
+    { x: 67, y: 16 },
+    { x: 70, y: 9 },
+    { x: 72.5, y: 3.8 },
+    { x: 75.4, y: 1.2 },
+    { x: 80, y: 1 },
+  ];
+}
 
-  for (const segment of segments) {
-    if (targetX >= segment.x3) {
-      output.push(
-        `C${formatNumber(segment.x1)},${formatNumber(segment.y1)},${formatNumber(segment.x2)},${formatNumber(
-          segment.y2,
-        )},${formatNumber(segment.x3)},${formatNumber(segment.y3)}`,
-      );
+function pointToScreen(point: Point) {
+  return {
+    x: chartBox.x + (point.x / 80) * (chartBox.w - 84),
+    y: yForPercent(point.y),
+  };
+}
+
+function visiblePoints(points: Point[], progress: number) {
+  const maxX = progress * 80;
+  const out: Point[] = [];
+
+  for (const point of points) {
+    if (point.x <= maxX) {
+      out.push(point);
       continue;
     }
 
-    if (targetX <= segment.x0) {
-      break;
+    const prev = out[out.length - 1];
+    if (prev && point.x > prev.x) {
+      const t = (maxX - prev.x) / (point.x - prev.x);
+      out.push({ x: maxX, y: lerp(prev.y, point.y, Math.max(0, Math.min(1, t))) });
     }
-
-    const t = findSegmentT(segment, targetX);
-    const q0 = {
-      x: lerp(segment.x0, segment.x1, t),
-      y: lerp(segment.y0, segment.y1, t),
-    };
-    const q1 = {
-      x: lerp(segment.x1, segment.x2, t),
-      y: lerp(segment.y1, segment.y2, t),
-    };
-    const q2 = {
-      x: lerp(segment.x2, segment.x3, t),
-      y: lerp(segment.y2, segment.y3, t),
-    };
-    const r0 = {
-      x: lerp(q0.x, q1.x, t),
-      y: lerp(q0.y, q1.y, t),
-    };
-    const r1 = {
-      x: lerp(q1.x, q2.x, t),
-      y: lerp(q1.y, q2.y, t),
-    };
-    const end = {
-      x: lerp(r0.x, r1.x, t),
-      y: lerp(r0.y, r1.y, t),
-    };
-
-    output.push(
-      `C${formatNumber(q0.x)},${formatNumber(q0.y)},${formatNumber(r0.x)},${formatNumber(r0.y)},${formatNumber(
-        end.x,
-      )},${formatNumber(end.y)}`,
-    );
     break;
   }
 
-  return output.join("");
+  return out.length ? out : [points[0]];
+}
+
+function pathFromPoints(points: Point[]) {
+  return points
+    .map(pointToScreen)
+    .map((point, index) => `${index === 0 ? "M" : "L"}${formatNumber(point.x)},${formatNumber(point.y)}`)
+    .join(" ");
+}
+
+function percentAt(label: string, progress: number) {
+  const points = seriesPoints(label);
+  const x = progress * 80;
+  let prev = points[0];
+
+  for (const point of points.slice(1)) {
+    if (x <= point.x) {
+      const t = point.x === prev.x ? 1 : (x - prev.x) / (point.x - prev.x);
+      return Math.round(lerp(prev.y, point.y, Math.max(0, Math.min(1, t))) * 10) / 10;
+    }
+    prev = point;
+  }
+
+  return points[points.length - 1].y;
 }
 
 export const PolymarketMatch: React.FC = () => {
@@ -246,9 +150,6 @@ export const PolymarketMatch: React.FC = () => {
   }, [fontHandle]);
 
   const frame = useCurrentFrame();
-  // The story reveal: the leading edge sweeps along the real path — starting on
-  // the balanced ~30% three-way, holding, then ripping through the pump. Every
-  // line, dot and percentage reads off this one value, so they stay in lockstep.
   const revealX = interpolate(frame, match.chart.reveal.frames, match.chart.reveal.xs, {
     easing: Easing.inOut(Easing.cubic),
     extrapolateLeft: "clamp",
@@ -260,37 +161,17 @@ export const PolymarketMatch: React.FC = () => {
       style={{
         width: WIDTH,
         height: HEIGHT,
-        background: "#fff",
+        background: BG,
         color: TEXT,
         fontFamily: FONT_STACK,
         overflow: "hidden",
       }}
     >
       <FontFaces />
-      <div style={{ padding: "20px 25px 0" }}>
-        <TopBar />
-        <div style={{ height: 1, background: "#d7dce3", marginTop: 18, position: "relative" }}>
-          <div
-            style={{
-              position: "absolute",
-              left: "50%",
-              top: -10,
-              transform: "translateX(-50%)",
-              background: "#fff",
-              padding: "0 12px",
-            }}
-          >
-            <Img src={asset(match.assets.logo)} style={{ width: 92, height: "auto", opacity: 0.34, display: "block" }} />
-          </div>
-        </div>
+      <div style={{ padding: "24px 0 0" }}>
         <Scoreboard />
-        <div style={{ marginTop: 22, marginLeft: 4, color: MUTED, fontSize: 16, fontWeight: 800 }}>
-          {match.volume}
-        </div>
-        <Tabs />
       </div>
       <Chart frame={frame} revealX={revealX} />
-      <RangeSelector />
     </AbsoluteFill>
   );
 };
@@ -332,360 +213,394 @@ function FontFaces() {
   );
 }
 
-function TopBar() {
-  return (
-    <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ color: MUTED, fontSize: 16, fontWeight: 750 }}>{match.breadcrumb}</div>
-        <div style={{ display: "flex", gap: 22, color: "#050505", alignItems: "center" }}>
-          <SlidersIcon />
-          <CodeIcon />
-          <BookmarkIcon />
-          <LinkIcon />
-        </div>
-      </div>
-      <h1 style={{ margin: "12px 0 0", fontSize: 28, letterSpacing: 0, lineHeight: 1.1, fontWeight: 800 }}>
-        {match.title}
-      </h1>
-    </>
-  );
-}
-
 function Scoreboard() {
   return (
-    <div style={{ position: "relative", height: 145, marginTop: 35 }}>
-      <Team left={231} flag={match.home.flag} name={match.home.name} />
+    <div style={{ position: "relative", height: 118 }}>
+      <Team left={66} name={match.home.name} side="brazil" />
       <div
         style={{
           position: "absolute",
-          left: 500,
-          top: 18,
+          left: 258,
+          top: 0,
           display: "flex",
           alignItems: "center",
-          gap: 16,
+          gap: 13,
           fontSize: 36,
-          fontWeight: 800,
+          fontWeight: 500,
         }}
       >
         <span>{match.score.home}</span>
-        <span style={{ color: "#cbd5e1" }}>-</span>
+        <span style={{ color: "#2e3841" }}>-</span>
         <span>{match.score.away}</span>
       </div>
       <div
         style={{
           position: "absolute",
-          left: 497,
-          top: 77,
+          left: 255,
+          top: 76,
           color: RED,
-          fontSize: 16,
-          fontWeight: 800,
+          fontSize: 14,
+          fontWeight: 600,
         }}
       >
-        ● {match.clock}
+        {`• ${match.clock} ⊙`}
       </div>
-      <Team left={753} flag={match.away.flag} name={match.away.name} />
+      <Team left={476} name={match.away.name} side="japan" />
     </div>
   );
 }
 
-function Team({ left, flag, name }: { left: number; flag: string; name: string }) {
+function Team({ left, name, side }: { left: number; name: string; side: "brazil" | "japan" }) {
   return (
-    <div style={{ position: "absolute", left, top: 8, width: 120, textAlign: "center" }}>
-      <Img src={asset(flag)} style={{ width: 48, height: 48, objectFit: "contain", display: "inline-block" }} />
-      <div style={{ marginTop: 17, fontSize: 20, lineHeight: 1, fontWeight: 500 }}>{name}</div>
+    <div style={{ position: "absolute", left, top: 2, width: 58, textAlign: "center" }}>
+      <Flag side={side} size={42} />
+      <div style={{ marginTop: 18, fontSize: 18, lineHeight: 1, fontWeight: 700, color: SOFT }}>{name}</div>
     </div>
   );
 }
 
-function Tabs() {
-  return (
-    <div style={{ position: "absolute", left: 440, top: 288, display: "flex", gap: 14, alignItems: "center" }}>
+function Flag({ side, size }: { side: "brazil" | "japan"; size: number }) {
+  if (side === "brazil") {
+    return (
       <div
         style={{
-          height: 31,
-          padding: "0 14px",
-          borderRadius: 9,
-          background: "#dbe8ff",
-          color: "#0f64e8",
-          fontSize: 15,
-          fontWeight: 750,
-          display: "flex",
-          alignItems: "center",
-          gap: 5,
+          width: size,
+          height: size,
+          borderRadius: 6,
+          background: "#26a344",
+          position: "relative",
+          display: "inline-block",
+          boxShadow: "0 0 0 1px rgba(255,255,255,0.18), 0 2px 10px rgba(0,0,0,0.45)",
         }}
       >
-        <MarketTabIcon />
-        {match.tabs.active}
+        <div
+          style={{
+            position: "absolute",
+            left: 8,
+            top: 10,
+            width: 26,
+            height: 22,
+            background: "#f6d348",
+            transform: "rotate(45deg)",
+          }}
+        />
+        <div
+          style={{
+            position: "absolute",
+            left: 14,
+            top: 13,
+            width: 15,
+            height: 15,
+            borderRadius: "50%",
+            background: "#2348a2",
+          }}
+        />
       </div>
-      <div style={{ color: MUTED, fontSize: 15, fontWeight: 700, display: "flex", alignItems: "center", gap: 5 }}>
-        <LiveStatsTabIcon />
-        {match.tabs.inactive}
-      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 6,
+        background: "#f4f2ee",
+        position: "relative",
+        display: "inline-block",
+        boxShadow: "0 0 0 1px rgba(0,0,0,0.18), 0 2px 10px rgba(0,0,0,0.45)",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          left: 13,
+          top: 13,
+          width: 16,
+          height: 16,
+          borderRadius: "50%",
+          background: "#bc1f34",
+        }}
+      />
     </div>
   );
 }
 
-function Chart({
-  frame,
-  revealX,
-}: {
-  frame: number;
-  revealX: number;
-}) {
-  const exactScaleX = (chartBox.w - 150) / match.chart.extractedPathWidth;
-  const exactScaleY = chartBox.h / match.chart.extractedPathHeight;
-  const visiblePathWidth = revealX;
-
-  return (
-    <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} style={{ position: "absolute", inset: 0 }}>
-      {[0, 25, 50, 75, 100].map((value) => {
-        const y = yForPercent(value);
-        return (
-          <g key={value}>
-            <line x1={chartBox.x} x2={chartBox.x + chartBox.w} y1={y} y2={y} stroke={GRID} strokeDasharray="1 4" />
-            <text x={1022} y={y + 4} fill={MUTED} fontSize="14" fontWeight="600">
-              {value}%
-            </text>
-          </g>
-        );
-      })}
-
-      <text x={490} y={522} fill="#b8bec8" fontSize="14" fontWeight="700">
-        {match.timeLabel}
-      </text>
-
-      <g transform={`translate(${chartBox.x} ${chartBox.y}) scale(${exactScaleX} ${exactScaleY})`}>
-        {exactChartUnderlays.map((entry, index) => (
-          <path
-            key={`underlay-${index}`}
-            d={trimPathToX(entry.d, visiblePathWidth)}
-            fill="transparent"
-            stroke="#f4f5f6"
-            strokeWidth={entry.strokeWidth || 2}
-            strokeOpacity={entry.strokeOpacity ?? 1}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-        {exactChartPaths.map((entry) => (
-          <path
-            key={entry.label}
-            d={trimPathToX(entry.d, visiblePathWidth)}
-            fill="transparent"
-            stroke={(entry.stroke ?? "").replace("var(--color-neutral-500)", GRAY)}
-            strokeWidth={entry.strokeWidth || 1.75}
-            strokeOpacity={entry.strokeOpacity ?? 1}
-            shapeRendering={(entry.shapeRendering ?? "geometricPrecision") as "auto" | "geometricPrecision"}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-        {exactChartShimmers.map((entry) => (
-          <path
-            key={`${entry.label}-shimmer`}
-            d={trimPathToX(entry.d, visiblePathWidth)}
-            fill="transparent"
-            stroke={(entry.stroke ?? "").replace("var(--color-neutral-500)", GRAY)}
-            strokeWidth={entry.strokeWidth || 2.75}
-            strokeOpacity={entry.strokeOpacity ?? 0}
-            pathLength={1}
-            strokeDasharray={entry.strokeDasharray ?? "0 1"}
-            strokeDashoffset={entry.strokeDashoffset ?? 0}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-        <EndpointDots frame={frame} x={visiblePathWidth} />
-      </g>
-      <OutcomeBlock revealX={visiblePathWidth} />
-    </svg>
-  );
-}
-
-function EndpointDots({ frame, x }: { frame: number; x: number }) {
-  const mainScale = 1;
-  const mainOpacity = 1;
-  const pulseStartFrame = 21;
-  const pulseDuration = 68;
-  const pulseDelay = 30;
-  const pulseCycle = pulseDuration + pulseDelay;
-  const rawPulseFrame = frame - pulseStartFrame;
-  const pulseFrame = rawPulseFrame < 0 ? -1 : rawPulseFrame % pulseCycle;
-  const pulseProgress =
-    pulseFrame < 0 ? 0 : pulseFrame > pulseDuration ? 1 : easeOutCubic(pulseFrame / pulseDuration);
-  const pulseScale = interpolate(pulseProgress, [0, 1], [1, 4], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const pulseOpacity = interpolate(pulseProgress, [0, 1], [0.6, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+function Chart({ frame, revealX }: { frame: number; revealX: number }) {
+  const progress = Math.max(0, Math.min(1, revealX / match.chart.extractedPathWidth));
 
   return (
     <>
-      {exactChartPaths.map((entry) => {
-        const y = pathYAtX(entry.label, x);
-        const fill = (entry.stroke ?? "").replace("var(--color-neutral-500)", GRAY);
-        return (
-          <g key={`${entry.label}-end-dot`} className="pointer-events-none">
-            <g transform={`translate(${x} ${y}) scale(${mainScale})`}>
-              <circle r="4" fill={fill} opacity={mainOpacity} />
+      <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} style={{ position: "absolute", inset: 0 }}>
+        {[0, 25, 50, 75, 100].map((value) => {
+          const y = yForPercent(value);
+          return (
+            <g key={value}>
+              <line x1={chartBox.x} x2={chartBox.x + chartBox.w} y1={y} y2={y} stroke={GRID} strokeWidth="1" opacity="0.58" />
+              <text x={548} y={y + 4} fill={MUTED} fontSize="14" fontWeight="700">
+                {value}%
+              </text>
             </g>
-            <g transform={`translate(${x} ${y}) scale(${pulseScale})`}>
-              <circle r="4" fill={fill} opacity={mainOpacity * pulseOpacity} />
+          );
+        })}
+
+        {["8:00 PM", "12:00 AM", "4:00 AM", "8:00 AM", "12:00 PM"].map((label, index) => (
+          <text key={label} x={45 + index * 102} y={430} fill="#2e3841" fontSize="13" fontWeight="700">
+            {label}
+          </text>
+        ))}
+
+        {match.outcomes.map((outcome) => {
+          const points = visiblePoints(seriesPoints(outcome.label), progress);
+          const end = pointToScreen(points[points.length - 1]);
+          return (
+            <g key={outcome.label}>
+              <path
+                d={pathFromPoints(points)}
+                fill="transparent"
+                stroke={outcome.color}
+                strokeWidth="3"
+                opacity="0.82"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx={end.x} cy={end.y} r="5" fill={outcome.color} />
+              <circle
+                cx={end.x}
+                cy={end.y}
+                r={interpolate((frame % 58) / 58, [0, 1], [7, 18])}
+                fill={outcome.color}
+                opacity={interpolate((frame % 58) / 58, [0, 1], [0.22, 0])}
+              />
             </g>
-          </g>
-        );
-      })}
+          );
+        })}
+      </svg>
+      <ChartMoneyLabels frame={frame} progress={progress} />
+      <OutcomeBlock frame={frame} revealX={revealX} />
     </>
   );
 }
 
-function livePercent(label: string, revealX: number) {
-  const percent = 100 * (1 - pathYAtX(label, revealX) / match.chart.extractedPathHeight);
-  return Math.max(0, Math.min(100, Math.round(percent)));
-}
-
 function outcomeRows(revealX: number) {
-  // Both the numbers and their vertical order read the live value at the reveal
-  // edge, so the panel tracks the lines exactly: bunched during the ~30%
-  // three-way, then England lifts to the top as it pumps to 100%.
+  const progress = Math.max(0, Math.min(1, revealX / match.chart.extractedPathWidth));
   const rawRows = match.outcomes.map((outcome) => {
-    const currentPercent = livePercent(outcome.label, revealX);
+    const currentPercent = percentAt(outcome.label, progress);
+    const offset = outcome.label === "Draw" ? 48 : outcome.label === "Brazil" ? 36 : 30;
     return {
       ...outcome,
       currentPercent,
-      rawY: yForPercent(currentPercent) - 42,
+      y: yForPercent(currentPercent) - offset,
     };
   });
 
-  const minY = chartBox.y - 57;
-  const maxY = chartBox.y + chartBox.h - 19;
-  const gap = 50;
-  const sorted = [...rawRows].sort((a, b) => {
-    if (b.currentPercent !== a.currentPercent) {
-      return b.currentPercent - a.currentPercent;
+  const lowRows = rawRows.filter((outcome) => outcome.currentPercent < 5);
+  return rawRows.map((outcome) => {
+    if (outcome.currentPercent > 92) {
+      return { ...outcome, y: 116 };
     }
-    return match.outcomes.findIndex((outcome) => outcome.label === a.label) -
-      match.outcomes.findIndex((outcome) => outcome.label === b.label);
+    if (outcome.currentPercent < 5) {
+      const lowIndex = lowRows.findIndex((entry) => entry.label === outcome.label);
+      return { ...outcome, y: 342 + lowIndex * 46 };
+    }
+    return {
+      ...outcome,
+      y: Math.max(126, Math.min(350, outcome.y)),
+    };
   });
-
-  let previousY = minY - gap;
-  const placed = sorted.map((row) => {
-    const y = Math.max(Math.min(row.rawY, maxY), previousY + gap, minY);
-    previousY = y;
-    return { ...row, y };
-  });
-
-  const overflow = placed.length ? placed[placed.length - 1].y - maxY : 0;
-  return placed.map((row) => ({ ...row, y: row.y - Math.max(0, overflow) }));
 }
 
-function OutcomeBlock({ revealX }: { revealX: number }) {
+function OutcomeBlock({ frame, revealX }: { frame: number; revealX: number }) {
   return (
-    <g transform="translate(889 0)">
+    <div style={{ position: "absolute", left: 440, top: 0, width: 130, height: HEIGHT, pointerEvents: "none" }}>
       {outcomeRows(revealX).map((outcome) => {
+        const compact = outcome.currentPercent < 5;
         return (
-          <g key={outcome.label} transform={`translate(0 ${outcome.y})`}>
-            <text x="0" y="14" fill={outcome.color} fontSize="16" fontWeight="700">
+          <div
+            key={outcome.label}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: outcome.y,
+              color: outcome.color,
+              filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.44))",
+            }}
+          >
+            <div style={{ fontSize: compact ? 14 : 16, lineHeight: compact ? "16px" : "18px", fontWeight: 700 }}>
               {outcome.label}
-            </text>
-            <text x="0" y="42" fill={outcome.color} fontSize="30" fontWeight="850">
-              {outcome.currentPercent}%
-            </text>
-          </g>
+            </div>
+            <RollingText
+              value={`${outcome.currentPercent}%`}
+              frame={frame}
+              color={outcome.color}
+              size={compact ? 28 : 32}
+              lineHeight={compact ? 30 : 34}
+              weight={800}
+            />
+          </div>
         );
       })}
-    </g>
+    </div>
   );
 }
 
-function RangeSelector() {
+function pumpAmount(frame: number) {
+  return interpolate(frame, [54, 70, 108, 132], [0, 0.12, 1, 1], {
+    easing: Easing.out(Easing.cubic),
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+}
+
+function deterministicNoise(seed: number) {
+  const raw = Math.sin(seed * 12.9898) * 43758.5453;
+  return raw - Math.floor(raw);
+}
+
+function rollingMoneyValue(frame: number, index: number, base: number, peak: number) {
+  const pump = pumpAmount(frame);
+  const cadence = frame < 58 ? 18 : frame < 136 ? 5 + (index % 3) : 14;
+  const beat = Math.floor((frame + index * 3) / cadence);
+  const local = ((frame + index * 3) % cadence) / cadence;
+  const settled = Easing.out(Easing.cubic)(local);
+  const previousNoise = deterministicNoise(beat + index * 31);
+  const nextNoise = deterministicNoise(beat + 1 + index * 31);
+  const noise = lerp(previousNoise, nextNoise, settled);
+  const shake = Math.sin((frame + index * 13) / 3.6) * pump * (index % 2 === 0 ? 2.2 : -2);
+  return Math.max(1, base + (peak - base) * pump + noise * (8 + peak * 0.045) * pump + shake);
+}
+
+function moneyLabels(frame: number, progress: number) {
+  const pump = pumpAmount(frame);
+  const labels = [
+    { y: 246, base: 2, peak: 55, color: POLY_GREEN },
+    { y: 316, base: 6, peak: 86, color: POLY_GREEN },
+    { y: 350, base: 2, peak: 22, color: POLY_GREEN },
+    { y: 382, base: 8, peak: 200, color: RED },
+    { y: 405, base: 2, peak: 150, color: RED },
+    { y: 422, base: 1, peak: 27, color: GRAY },
+  ];
+
+  return labels.map((label, index) => {
+    const drift = Math.sin(progress * 13 + index * 1.7) * 2.5;
+    const pumpLift = index < 3 ? -pump * (16 + index * 5) : pump * (index === 5 ? 2 : 7);
+    const opacity = index === 5 ? 0.48 + pump * 0.2 : 0.62 + pump * 0.26;
+    return {
+      ...label,
+      value: rollingMoneyValue(frame, index, label.base, label.peak),
+      y: Math.min(408, label.y + drift + pumpLift),
+      opacity,
+    };
+  });
+}
+
+function ChartMoneyLabels({ frame, progress }: { frame: number; progress: number }) {
+  const labels = moneyLabels(frame, progress);
   return (
-    <div
-      style={{
-        position: "absolute",
-        left: 846,
-        top: 552,
-        display: "flex",
-        gap: 21,
-        color: MUTED,
-        fontSize: 16,
-        fontWeight: 800,
-      }}
-    >
-      {match.ranges.map((range) => (
-        <span key={range}>{range}</span>
+    <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+      {labels.map((label, index) => (
+        <div
+          key={`${label.peak}-${index}`}
+          style={{
+            position: "absolute",
+            left: 30,
+            top: label.y - 11,
+            height: 24,
+            display: "flex",
+            alignItems: "center",
+            color: label.color,
+            opacity: label.opacity,
+            textShadow: "0 1px 4px rgba(0,0,0,0.56)",
+          }}
+        >
+          <RollingText value={`+ $${Math.round(label.value)}`} frame={frame + index * 2} color={label.color} size={13} lineHeight={14} weight={800} />
+        </div>
       ))}
     </div>
   );
 }
 
-function IconShell({ children, viewBox = "0 0 18 18" }: { children: React.ReactNode; viewBox?: string }) {
-  return (
-    <svg width="18" height="18" viewBox={viewBox} fill="none" style={{ display: "block" }}>
-      {children}
-    </svg>
-  );
+function numericSlotTarget(value: number, place: number) {
+  return value / place - Math.floor(value / (place * 10)) * 10;
 }
 
-function SlidersIcon() {
-  return (
-    <IconShell>
-      <line x1="13.25" y1="5.25" x2="16.25" y2="5.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <line x1="1.75" y1="5.25" x2="8.75" y2="5.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <line x1="4.75" y1="12.75" x2="1.75" y2="12.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <line x1="16.25" y1="12.75" x2="9.25" y2="12.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="11" cy="5.25" r="2.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="7" cy="12.75" r="2.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </IconShell>
-  );
+function closestDigitOffset(digit: number, target: number) {
+  const raw = digit - target;
+  if (raw > 5) return raw - 10;
+  if (raw < -5) return raw + 10;
+  return raw;
 }
 
-function CodeIcon() {
-  return (
-    <IconShell>
-      <polyline points="5.25 12.5 1.75 9 5.25 5.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-      <polyline points="12.75 12.5 16.25 9 12.75 5.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-      <line x1="7.5" y1="15.25" x2="10.5" y2="2.75" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" />
-    </IconShell>
-  );
-}
+function RollingText({
+  value,
+  frame,
+  color,
+  size,
+  lineHeight,
+  weight,
+}: {
+  value: string;
+  frame: number;
+  color: string;
+  size: number;
+  lineHeight: number;
+  weight: number;
+}) {
+  const integer = Number(value.replace(/[^0-9]/g, "")) || 0;
+  const cadence = size > 20 ? 9 : 5;
+  const settle = Easing.out(Easing.cubic)((frame % cadence) / cadence);
+  const animatedInteger = integer + settle * 0.18;
+  let digitIndex = 0;
 
-function BookmarkIcon() {
   return (
-    <IconShell>
-      <path d="M5.25 2.25H12.75C13.5784 2.25 14.25 2.92157 14.25 3.75V15.75L9 12.75L3.75 15.75V3.75C3.75 2.92157 4.42157 2.25 5.25 2.25Z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </IconShell>
-  );
-}
+    <div style={{ display: "inline-flex", alignItems: "center", height: lineHeight, fontSize: size, lineHeight: `${lineHeight}px`, fontWeight: weight }}>
+      {[...value].map((char, index) => {
+        if (!/[0-9]/.test(char)) {
+          return (
+            <span key={`${char}-${index}`} style={{ display: "inline-block", height: lineHeight, color }}>
+              {char}
+            </span>
+          );
+        }
 
-function LinkIcon() {
-  return (
-    <IconShell>
-      <path d="M8.36909 6.8934C8.06649 7.0539 7.78239 7.2617 7.52799 7.517L7.51799 7.527C6.13699 8.908 6.13699 11.146 7.51799 12.527L9.69299 14.702C11.074 16.083 13.312 16.083 14.693 14.702L14.703 14.692C16.084 13.311 16.084 11.073 14.703 9.692L13.9406 8.9296" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9.63289 11.1066C9.93549 10.9461 10.2196 10.7383 10.474 10.483L10.484 10.473C11.865 9.09199 11.865 6.85399 10.484 5.47299L8.30899 3.29799C6.92799 1.91699 4.68999 1.91699 3.30899 3.29799L3.29899 3.30799C1.91799 4.68899 1.91799 6.92699 3.29899 8.30799L4.06139 9.07039" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </IconShell>
-  );
-}
+        const digitsToRight = value.slice(index + 1).replace(/[^0-9]/g, "").length;
+        const place = 10 ** digitsToRight;
+        const target = numericSlotTarget(animatedInteger, place);
+        const width = size > 20 ? 18 : 8;
+        digitIndex += 1;
 
-function MarketTabIcon() {
-  return (
-    <svg width="16" height="16" fill="none" viewBox="0 0 20 20" style={{ display: "block" }}>
-      <path fill="currentColor" d="M3.75 2.875c.483 0 .875.392.875.875v5.887l2.152-2.152.105-.094a1.376 1.376 0 0 1 1.735 0l.105.094 3.027 3.028 3.88-3.881a.876.876 0 0 1 1.24 1.238l-4.147 4.146a1.375 1.375 0 0 1-1.945 0L7.75 8.987l-3.124 3.125v1.638c0 .622.503 1.125 1.125 1.125h10.5a.875.875 0 0 1 0 1.75H5.75a2.874 2.874 0 0 1-2.875-2.875v-10c0-.483.392-.875.875-.875" />
-    </svg>
-  );
-}
-
-function LiveStatsTabIcon() {
-  return (
-    <svg width="16" height="16" fill="none" viewBox="0 0 20 20" style={{ display: "block" }}>
-      <path fill="currentColor" d="M3.75 2.875c.483 0 .875.392.875.875v12.5a.875.875 0 0 1-1.75 0V3.75c0-.483.392-.875.875-.875m4.25 5c.483 0 .875.392.875.875v7.5a.875.875 0 0 1-1.75 0v-7.5c0-.483.392-.875.875-.875m4 4c.483 0 .875.392.875.875v3.5a.875.875 0 0 1-1.75 0v-3.5c0-.483.392-.875.875-.875m4.25-7c.483 0 .875.392.875.875v10.5a.875.875 0 0 1-1.75 0V5.75c0-.483.392-.875.875-.875" />
-    </svg>
+        return (
+          <span
+            key={`${index}-${digitIndex}`}
+            style={{
+              position: "relative",
+              display: "inline-block",
+              width,
+              height: lineHeight,
+              overflow: "hidden",
+              color,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {Array.from({ length: 10 }, (_, digit) => (
+              <span
+                key={digit}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  transform: `translateY(${closestDigitOffset(digit, target) * lineHeight}px)`,
+                }}
+              >
+                {digit}
+              </span>
+            ))}
+          </span>
+        );
+      })}
+    </div>
   );
 }
 

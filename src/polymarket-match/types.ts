@@ -11,6 +11,7 @@ export interface PolymarketOutcomeConfig {
   startPercent?: number;
   percent: number;
   color: string;
+  shortLabel?: string;
 }
 
 export interface PolymarketMatchConfig {
