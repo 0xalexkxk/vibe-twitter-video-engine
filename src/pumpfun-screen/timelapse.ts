@@ -152,18 +152,18 @@ export function buildTimelapse(
   // WARP_FLOOR = min time a dead-flat step still gets (never freezes); WARP_GAIN
   // = extra time the most-trending step earns. Set GAIN=0 for uniform playback.
   const WARP_FLOOR = 0.3;
-  const WARP_GAIN = 6.0;
-  // Contrast curve: only the STEEPEST rips earn full dwell time; a slow, messy
-  // grind-up (net-positive but gentle) gets squashed toward the floor and
-  // fast-forwards. Higher = more ruthless about spending time only on real rips.
-  const ACT_POW = 1.8;
+  const WARP_GAIN = 4.0;
+  // Contrast curve. 1.0 = the original LINEAR feel: candles play at a lively,
+  // even up-and-down pace (matches every earlier video). Higher squashes slow
+  // grinds toward the floor — reads as slow/step-by-step, so keep it ~1.
+  const ACT_POW = 1.0;
   const WARP_WIN = 5; // candles each side → net move measured over ~2·WIN span
-  // Directional warp: a pump clip should dwell on the RIP and fast-forward the
-  // pain. UP net-moves earn full dwell time; DOWN net-moves (retraces, dumps)
-  // are damped hard so they zip past near WARP_FLOOR — the whole clip reads as
-  // pumping. Chop (net ≈ 0) already fast-forwards. DOWN_DAMP=0 would erase dumps
-  // entirely; a small value keeps a glimpse of the wick before moving on.
-  const DOWN_DAMP = 0.12;
+  // Directional bias, GENTLE. Pumps should dominate, but the chart must still
+  // breathe up-AND-down. DOWN_DAMP=1.0 is fully symmetric (old behavior);
+  // 0.5 keeps the down-moves visible (lively wicks/retraces) while a big dump
+  // is walked through noticeably faster than the pump it follows. Don't crank
+  // toward 0 — that erases the down-swings and the clip feels dead/one-note.
+  const DOWN_DAMP = 0.5;
   const seg = Math.max(1, total - 1);
   const rawAct = new Array<number>(seg).fill(0);
   for (let i = 0; i < seg; i++) {
