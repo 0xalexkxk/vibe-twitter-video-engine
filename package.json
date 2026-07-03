@@ -16,7 +16,8 @@
     "fetch:vibe": "node scripts/vibe/fetch.mjs",
     "cards": "remotion still src/index.ts LiquidationMap out/liqmap.png && remotion still src/index.ts BigLiquidation out/bigliq.png && remotion still src/index.ts FundingArb out/fundingarb.png",
     "analyze": "node scripts/pumpfun/analyze.mjs",
-    "window": "node scripts/pumpfun/window.mjs"
+    "window": "node scripts/pumpfun/window.mjs",
+    "pump": "node scripts/pumpfun/pump.mjs"
   },
   "dependencies": {
     "@remotion/cli": "4.0.438",

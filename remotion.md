@@ -6,25 +6,34 @@ Canonical instruction file for Claude Code, Cursor, Codex, and any other agent w
 
 `remotion` + `@remotion/cli` + `@remotion/google-fonts` all pinned at **4.0.438** — keep them in lockstep. React **19.2.3**, TypeScript **5.9.3**. The only build gate is `npm run lint` (`tsc`). Run it before claiming a change works.
 
-## ⚡ One-minute workflow — use the scripts, don't re-derive
+## ⚡ One-minute workflow — ALWAYS use these, never hand-roll the math
 
-Three skills in `.claude/skills/` encode the entire fast path — consult them
-before doing anything by hand:
-
-- **`pump-video`** — DEX link/ticker → final MP4 (fetch → analyze → window → render → verify)
-- **`pump-story`** — tune timing/window/dumps ("pump at second 1", "start from $500K", "no dumps")
-- **`pump-render`** — composition map (black vs blue UI), render one-liners, still-verification loop
-
-Their engine-room commands:
+Every pump-video change is these commands. Reaching for `node -e` chart math or
+rendering-to-see-how-it-looks means you skipped the tooling. Don't.
 
 ```
-node scripts/pumpfun/analyze.mjs <ticker> [--at=500k]      # chart story in one screen
-node scripts/pumpfun/window.mjs  <ticker> --start=… --pump-at=1 [--dry]  # slice + solve + write active.json + per-second storyboard
+npm run fetch <pool|mint|symbol>                                  # real candles + avatar
+node scripts/pumpfun/analyze.mjs <ticker> [--at=500k]             # chart story in one screen
+node scripts/pumpfun/window.mjs  <ticker> --start=… --pump-at=1 --dry  # FREE: slice + solve + per-second storyboard
+node scripts/pumpfun/pump.mjs    <ticker> --start=… --pump-at=1        # window + render + 3 verify stills, ONE command
 ```
 
-`window.mjs` replicates the timelapse warp (constants parsed live from
-`timelapse.ts`) — its storyboard table IS the video. Iterate with `--dry`
-until the table reads right, then render once. Never solve warp math inline.
+⚠️ Call these scripts with **`node scripts/pumpfun/<x>.mjs …` directly** — do
+NOT use `npm run … -- <flags>`; PowerShell drops the args after `--` and the
+window silently falls back to the full series.
+
+**The loop:** iterate `window … --dry` (≈1 s each) until the storyboard table
+reads the story the user asked for, then `pump …` once. The storyboard IS the
+video — never render blind to "check".
+
+`window.mjs` replicates the timelapse warp with constants parsed **live** from
+`timelapse.ts`, so it stays correct even after you edit the warp. A code edit
+(warp constants, `WINDOW_SEC`) still needs `npm run lint` before `pump`.
+
+Deep knowledge lives in three skills (`.claude/skills/`, auto-loaded at session
+start — a fresh session fires them by request phrase):
+**`pump-video`** (link → MP4), **`pump-story`** (timing/window/dump tuning),
+**`pump-render`** (which UI/composition, verification).
 
 ## What this produces
 

@@ -8,10 +8,10 @@ description: Make a pump video from a DEX link/pool/ticker end-to-end (fetch →
 One token → one 12s 1080×1920 pump clip in the black pump.fun/Axiom UI (`PumpFunScreen`).
 Everything below runs from the repo root: `vibe-twitter-video-engine/`.
 
-## The pipeline (run these, in order)
+## The pipeline
 
 ```powershell
-# 1. FETCH — real candles + avatar. Accepts pool address, mint, or symbol.
+# 1. FETCH — real candles + avatar. Pool address, mint, or symbol.
 #    Auto-detects BSC for 0x… addresses; --net=eth etc. for other chains.
 npm run fetch <pool-or-mint-or-symbol>
 
@@ -20,16 +20,20 @@ node scripts/pumpfun/analyze.mjs <ticker> --at=500k
 #    → arc (launch/min/peak/settle), giga pump idx, sharpest pops,
 #      CLEAN rips (low-drawdown = no dumps to hide), level crossings.
 
-# 3. WINDOW — slice the story + solve pump timing, writes active.json.
-node scripts/pumpfun/window.mjs <ticker> --start=<…> --end=peak --pump-at=1
-#    → prints a post-warp per-second STORYBOARD. Read it before rendering:
-#      it is exactly what the video will do, second by second.
+# 3. Iterate the WINDOW for free (~1s each) until the storyboard reads right:
+node scripts/pumpfun/window.mjs <ticker> --start=<…> --end=peak --pump-at=1 --dry
 
-# 4. RENDER (PowerShell) — named output in out/.
-$env:MAKE_COMPOSITION="PumpFunScreen"; $env:MAKE_LANG="en"; node scripts/render.mjs
+# 4. Ship it — ONE command does window + render + 3 verify stills:
+node scripts/pumpfun/pump.mjs <ticker> --start=<…> --end=peak --pump-at=1
+#    → out/<TICKER>-en-<stamp>.mp4  +  out/verify/*-{s1,mid,end}.png
 ```
 
-Then verify with 2–3 stills (see the `pump-render` skill): 1s, mid, end.
+⚠️ Call the scripts with `node scripts/pumpfun/<x>.mjs …` **directly**, never
+`npm run … -- <flags>` — PowerShell drops everything after `--` and the window
+silently falls back to the full series (wrong video, no error).
+
+Then **read** the 3 verify stills (1s / mid / end) — confirm the storyboard
+numbers match what's on screen. Add `--comp=VibeScreen` for the blue Vibe UI.
 
 ## Mapping user asks → window.mjs flags
 
