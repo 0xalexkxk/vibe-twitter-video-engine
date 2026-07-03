@@ -1,0 +1,50 @@
+{
+  "name": "KUMUSTA",
+  "ticker": "KUMUSTA",
+  "avatar": "pumpfun/kumusta-avatar.png",
+
+  "duration": 12,
+  "prevTailSec": 1,
+  "timeframe": "1m",
+  "language": "en",
+
+  "_comment": "KUMUSTA (BSC pool 0x3ef0…c4b4). Real GeckoTerminal arc: launched ~$1K, ran to a $3.33M ATH (~2865x) and settled ~$2.87M. Opens the god candle at the $57K launchpad and climbs CONTINUOUSLY — a staircase of up-legs each followed by a partial pullback — from 1x to the real $3.33M ATH (58x) across the window, then settles ~$2.87M (50x). Feels like an organic parabolic pump with retraces, not one straight candle. History is a rising accumulation up to $57K, 90-candle zoom.",
+
+  "history": {
+    "launchMcap": 57000,
+    "candleCount": 90,
+    "pattern": [
+      { "frac": 0.00, "mcap": 2000 },
+      { "frac": 0.30, "mcap": 12000 },
+      { "frac": 0.55, "mcap": 28000 },
+      { "frac": 0.78, "mcap": 44000 },
+      { "frac": 1.00, "mcap": 57000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.04, "mult": 3.20 },
+      { "frac": 0.09, "mult": 2.40 },
+      { "frac": 0.15, "mult": 5.50 },
+      { "frac": 0.21, "mult": 4.30 },
+      { "frac": 0.28, "mult": 9.00 },
+      { "frac": 0.34, "mult": 7.20 },
+      { "frac": 0.41, "mult": 14.00 },
+      { "frac": 0.47, "mult": 11.50 },
+      { "frac": 0.54, "mult": 21.00 },
+      { "frac": 0.60, "mult": 17.50 },
+      { "frac": 0.66, "mult": 30.00 },
+      { "frac": 0.72, "mult": 25.00 },
+      { "frac": 0.78, "mult": 41.00 },
+      { "frac": 0.83, "mult": 34.00 },
+      { "frac": 0.88, "mult": 52.00 },
+      { "frac": 0.92, "mult": 45.00 },
+      { "frac": 0.96, "mult": 58.00 },
+      { "frac": 1.00, "mult": 50.00 }
+    ]
+  },
+
+  "poolLiquidity": 126000
+}
