@@ -6,6 +6,26 @@ Canonical instruction file for Claude Code, Cursor, Codex, and any other agent w
 
 `remotion` + `@remotion/cli` + `@remotion/google-fonts` all pinned at **4.0.438** — keep them in lockstep. React **19.2.3**, TypeScript **5.9.3**. The only build gate is `npm run lint` (`tsc`). Run it before claiming a change works.
 
+## ⚡ One-minute workflow — use the scripts, don't re-derive
+
+Three skills in `.claude/skills/` encode the entire fast path — consult them
+before doing anything by hand:
+
+- **`pump-video`** — DEX link/ticker → final MP4 (fetch → analyze → window → render → verify)
+- **`pump-story`** — tune timing/window/dumps ("pump at second 1", "start from $500K", "no dumps")
+- **`pump-render`** — composition map (black vs blue UI), render one-liners, still-verification loop
+
+Their engine-room commands:
+
+```
+node scripts/pumpfun/analyze.mjs <ticker> [--at=500k]      # chart story in one screen
+node scripts/pumpfun/window.mjs  <ticker> --start=… --pump-at=1 [--dry]  # slice + solve + write active.json + per-second storyboard
+```
+
+`window.mjs` replicates the timelapse warp (constants parsed live from
+`timelapse.ts`) — its storyboard table IS the video. Iterate with `--dry`
+until the table reads right, then render once. Never solve warp math inline.
+
 ## What this produces
 
 One composition: **`PumpFunScreen`** — a pixel-clone of the pump.fun / Axiom mobile token screen, replaying a real coin's parabolic run-up. **1080×1920 portrait, 60fps.** Real OHLC backbone, synthetic live-edge motion, a hand-held parasite camera. The whole thing is data-driven: drop a token in, get a video out.
