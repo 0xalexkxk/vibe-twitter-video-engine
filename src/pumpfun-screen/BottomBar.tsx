@@ -58,7 +58,7 @@ export const BottomBar: React.FC = () => (
       }}
     >
       <GemIcon size={26} color={C.bg} />
-      买入
+      Buy
     </div>
     <div
       style={{
@@ -77,7 +77,7 @@ export const BottomBar: React.FC = () => (
       }}
     >
       <SearchIcon size={24} />
-      搜索
+      Search
     </div>
   </div>
 );

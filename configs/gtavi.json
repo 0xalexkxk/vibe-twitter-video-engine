@@ -1,0 +1,38 @@
+{
+  "name": "Grand Theft Auto VI",
+  "ticker": "GTAVI",
+  "pair": "GTAVI/USDC",
+  "sub": "Grand Theft Auto VI",
+  "leverage": "20x",
+  "chartTf": "15",
+
+  "duration": 20,
+  "timeframe": "15m",
+  "language": "en",
+
+  "_comment": "GTAVI. Holds FLAT at ~198K entry for the first ~16% (while we zoom on the just-opened position), THEN rips to ~700K peak, pulls back to ~590K, bounces to ~675K where he clicks Nuke All. 20x on $459.30.",
+
+  "history": {
+    "launchMcap": 150000,
+    "candleCount": 56,
+    "pattern": [
+      { "frac": 0.00, "mcap": 150000 },
+      { "frac": 0.45, "mcap": 162000 },
+      { "frac": 0.75, "mcap": 178000 },
+      { "frac": 1.00, "mcap": 198000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.16, "mult": 1.00 },
+      { "frac": 0.60, "mult": 3.535 },
+      { "frac": 0.73, "mult": 2.98 },
+      { "frac": 0.90, "mult": 3.41 },
+      { "frac": 1.00, "mult": 3.41 }
+    ]
+  },
+
+  "poolLiquidity": 500000
+}

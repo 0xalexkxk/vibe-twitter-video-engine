@@ -1,0 +1,39 @@
+{
+  "name": "catwifhat",
+  "ticker": "$CWIF",
+  "avatar": "pumpfun/cwif-avatar.png",
+
+  "duration": 11,
+  "prevTailSec": 2,
+  "timeframe": "1m",
+  "language": "en",
+
+  "_comment": "catwifhat ($CWIF) attention-grab cut: ~2s of calm, then the god candle RIPS from second 2. Base ~$30K -> peak ~11x (~$330K, today's real mcap) -> small dump to ~10.4x. Synthetic pump (real recent data is only 1.28x chop); real name/ticker/avatar kept.",
+
+  "history": {
+    "launchMcap": 30000,
+    "candleCount": 120,
+    "pattern": [
+      { "frac": 0.00, "mcap": 26000 },
+      { "frac": 0.50, "mcap": 28000 },
+      { "frac": 0.85, "mcap": 29000 },
+      { "frac": 1.00, "mcap": 30000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.06, "mult": 2.00 },
+      { "frac": 0.18, "mult": 3.60 },
+      { "frac": 0.35, "mult": 5.50 },
+      { "frac": 0.55, "mult": 7.80 },
+      { "frac": 0.72, "mult": 9.80 },
+      { "frac": 0.85, "mult": 11.00 },
+      { "frac": 0.93, "mult": 10.00 },
+      { "frac": 1.00, "mult": 10.40 }
+    ]
+  },
+
+  "poolLiquidity": 90000
+}

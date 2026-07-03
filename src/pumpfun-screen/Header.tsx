@@ -2,6 +2,7 @@ import React from "react";
 import { Img, staticFile } from "remotion";
 import { C, FONT_MONO, FONT_UI } from "./theme";
 import { mcapFull } from "./engine";
+import { FrogHealth } from "./FrogHealth";
 import type { ChartData, FrameView } from "./types";
 
 const CopyIcon: React.FC = () => (
@@ -79,7 +80,7 @@ export const Header: React.FC<{ data: ChartData; view: FrameView }> = ({
           >
             {token.name}
             <span style={{ color: C.textMute, fontSize: 22, fontWeight: 400 }}>
-              1小时
+              1h
             </span>
             <span style={{ color: C.textMute, fontSize: 22 }}>⚑</span>
           </span>
@@ -101,13 +102,33 @@ export const Header: React.FC<{ data: ChartData; view: FrameView }> = ({
           </span>
         </div>
 
+        {/* Frog mascot ("Chepe") — parked just left of the Peak multiplier.
+            marginLeft:auto pushes it + Peak to the right edge as a cluster. It
+            dances at the BEAT of the pump — hard when price rips (view.frogBeat
+            → 1), still when flat/dumping (→ 0) — and pops with each new high
+            (view.peakPulse), the same moment the Peak multiplier zooms. Low
+            zIndex so the multiplier always sits ABOVE it (never hidden behind). */}
         <div
           style={{
             marginLeft: "auto",
+            marginRight: 14,
+            display: "flex",
+            alignItems: "center",
+            position: "relative",
+            zIndex: 1,
+          }}
+        >
+          <FrogHealth beat={view.frogBeat} pop={view.peakPulse} />
+        </div>
+
+        <div
+          style={{
             display: "flex",
             flexDirection: "column",
             alignItems: "flex-end",
             gap: 4,
+            position: "relative",
+            zIndex: 2,
           }}
         >
           <span
@@ -121,7 +142,7 @@ export const Header: React.FC<{ data: ChartData; view: FrameView }> = ({
               lineHeight: 1,
             }}
           >
-            峰值
+            Peak
             <span style={{ fontSize: 22 }}>⇅</span>
           </span>
           <span
@@ -134,7 +155,10 @@ export const Header: React.FC<{ data: ChartData; view: FrameView }> = ({
               fontVariantNumeric: "tabular-nums",
               display: "inline-block",
               textAlign: "right",
-              minWidth: 158,
+              // No minWidth: the block is content-width so the number's LEFT edge
+              // tracks its digit count (right edge pinned to the screen padding).
+              // As it grows 1→2→3 digits the whole cluster widens leftward,
+              // sliding Chepe left and holding a constant gap to the digits.
               textShadow:
                 "0 0 22px rgba(192,77,255,0.65), 0 0 8px rgba(192,77,255,0.5)",
               transform: `scale(${1 + 0.14 * view.peakPulse})`,

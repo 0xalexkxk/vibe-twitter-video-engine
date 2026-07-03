@@ -1,0 +1,30 @@
+{
+  "name": "worldxyz",
+  "ticker": "world",
+  "avatar": "pumpfun/world-avatar.png",
+
+  "duration": 12,
+  "timeframe": "1m",
+  "language": "en",
+
+  "_comment": "world (worldxyz) timelapse shaped to the real GeckoTerminal arc: real low ~$21K -> real high ~$879K (42x) -> current ~$669K. Hook pump, quick flat, explosive run to the $879K peak, dump + recover to the current ~$669K.",
+
+  "timelapse": {
+    "duration": 12,
+    "launchMcap": 21000,
+    "candleCount": 40,
+    "pattern": [
+      { "frac": 0.00, "mcap": 21000 },
+      { "frac": 0.11, "mcap": 75000 },
+      { "frac": 0.16, "mcap": 56000 },
+      { "frac": 0.22, "mcap": 70000 },
+      { "frac": 0.36, "mcap": 230000 },
+      { "frac": 0.43, "mcap": 180000 },
+      { "frac": 0.58, "mcap": 560000 },
+      { "frac": 0.66, "mcap": 879000 },
+      { "frac": 0.76, "mcap": 630000 },
+      { "frac": 0.86, "mcap": 745000 },
+      { "frac": 1.00, "mcap": 669000 }
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "STONKRIDER",
+  "ticker": "STONKRIDER",
+  "avatar": "stonkrider-avatar.jpg",
+
+  "duration": 14,
+  "timeframe": "1m",
+  "language": "en",
+
+  "_comment": "Replicates the STONKRIDER/SOL dexscreener 1D pump: launch base ~$18K, single god candle rips to ~$195K peak (10.83x), then dumps a little to settle ~$170K (9.44x). Tight history — the chart shows launch then one vertical pump candle, so minimal flat context.",
+
+  "history": {
+    "launchMcap": 18000,
+    "candleCount": 110,
+    "pattern": [
+      { "frac": 0.00, "mcap": 16000 },
+      { "frac": 0.45, "mcap": 17000 },
+      { "frac": 0.80, "mcap": 17500 },
+      { "frac": 1.00, "mcap": 18000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.12, "mult": 1.50 },
+      { "frac": 0.25, "mult": 2.40 },
+      { "frac": 0.40, "mult": 4.00 },
+      { "frac": 0.55, "mult": 6.20 },
+      { "frac": 0.70, "mult": 8.60 },
+      { "frac": 0.82, "mult": 10.83 },
+      { "frac": 0.90, "mult": 9.90 },
+      { "frac": 1.00, "mult": 9.44 }
+    ]
+  },
+
+  "poolLiquidity": 120000
+}

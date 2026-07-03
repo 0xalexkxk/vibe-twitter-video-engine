@@ -45,6 +45,10 @@ export interface ChartData {
   pumpWindow: PumpWindow;
   fetchedAt: string;
   source: string;
+  /** "timelapse" plays the whole candle series progressively (a fast-forward of
+   *  the chart building itself); undefined/"live" uses the single-god-candle
+   *  real-time engine. */
+  mode?: "live" | "timelapse";
 }
 
 /** A candle positioned in the viewport. x is in candle-units from the right edge
@@ -92,6 +96,14 @@ export interface FrameView {
   tape: TapeRow[];
   mcapPulse: number; // 0..1, spikes to 1 when a new real trade prints, decays
   peakPulse: number; // 0..1, spikes to 1 when a new all-time-high prints, decays
+  /** 0..1 envelope of how HARD the price is ripping UP right now (upward-velocity
+   *  based, normalized to the clip's hardest surge). Drives the frog mascot's
+   *  dance: it bounces energetically at the beat of the pump and goes still when
+   *  the price is flat or dumping (beat → 0). Not cumulative — it tracks momentum. */
+  frogBeat: number;
+  /** 0..1 luminance pulse on the fixation anchor, synced to the 0.1 Hz breath
+   *  (entrainment). Optional — only the timelapse mode drives it. */
+  breathGlow?: number;
 }
 
 export interface EngineConfig {

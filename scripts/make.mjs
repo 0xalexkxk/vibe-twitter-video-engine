@@ -159,8 +159,10 @@ for (let i = 0; i < 5; i++) {
   });
 }
 // God-minute pump ticks — window covers [GMT, GMT + (duration - PREV_TAIL_SEC)].
-// PREV_TAIL_SEC=5 always (engine constant). So with duration=15, pump fits 10s.
-const PUMP_DUR = cfg.duration - 5;
+// PREV_TAIL_SEC is the seconds of pre-pump tail before the god candle opens; it
+// is patched into engine.ts below so the rip starts at second PREV_TAIL_SEC.
+const PREV_TAIL = cfg.prevTailSec ?? 5;
+const PUMP_DUR = cfg.duration - PREV_TAIL;
 const PUMP_TICKS = 80;
 const liveAnchors = cfg.livePump.anchors;
 
@@ -245,6 +247,20 @@ let engineSrc = fs.readFileSync(enginePath, 'utf8');
 engineSrc = engineSrc.replace(
   /export const WINDOW_SEC = \d+;/,
   `export const WINDOW_SEC = ${cfg.duration};`,
+);
+
+// Pre-pump tail: how many seconds elapse before the god candle opens (= when
+// the rip begins on screen). Lower it to grab attention earlier.
+engineSrc = engineSrc.replace(
+  /export const PREV_TAIL_SEC = \d+;/,
+  `export const PREV_TAIL_SEC = ${PREV_TAIL};`,
+);
+
+// Live candle duration: 60 = standard 1m candle; 1 = pump-story mode where a
+// 12s run renders as many small candles instead of one giant forming candle.
+engineSrc = engineSrc.replace(
+  /export const LIVE_CANDLE_SEC = \d+;/,
+  `export const LIVE_CANDLE_SEC = ${cfg.liveCandleSec ?? 60};`,
 );
 
 // Timeframe label + tx rate boost via string replacement (best-effort)

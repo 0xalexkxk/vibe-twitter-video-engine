@@ -62,9 +62,9 @@ const LABELS = {
 
 // ── Per-token framing (driven by the active.json the engine renders) ──
 // make.mjs can rewrite PAIR / SUB / LEV to match the config.
-const PAIR = "JOTCHUA/USDC";
-const SUB = "Jotchua";
-const LEV = "20x";
+const PAIR = `${data.token.symbol}-USDC`;
+const SUB = LABELS[LANG].sub;
+const LEV = "40x";
 const TF = "1m";
 
 export const VibeScreen: React.FC = () => {
@@ -74,8 +74,17 @@ export const VibeScreen: React.FC = () => {
     FONT_READY().then(() => continueRender(handle));
   }, [handle]);
 
+  // Chart mechanics matched 1:1 to VibeDesktop: a stable (non-wandering) camera
+  // and the same resting candle count, so the mobile chart frames and moves
+  // exactly like the desktop Vibe chart instead of riding the parasite camera.
   const timeline = useMemo(
-    () => buildTimeline(data, { totalFrames: DURATION, fps: FPS }),
+    () =>
+      buildTimeline(data, {
+        totalFrames: DURATION,
+        fps: FPS,
+        stableCamera: true,
+        baseView: 95,
+      }),
     [],
   );
   const view = timeline[Math.min(frame, timeline.length - 1)];
@@ -104,6 +113,9 @@ export const VibeScreen: React.FC = () => {
             height={CHART_H - 8}
             pairLabel={PAIR}
             tfLabel={TF}
+            volFrac={0.18}
+            axisW={130}
+            axisFontSize={22}
           />
         </div>
         <div style={{ height: PANEL_H, flexShrink: 0 }}>

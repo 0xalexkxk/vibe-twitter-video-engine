@@ -10,7 +10,7 @@ import { C, FONT_UI } from "../vibe-screen/theme";
  * it has fully passed — never a mid-set repeat or a jump.
  */
 
-const SPEED = 150; // px/sec — 5× the real ~30 so the ticker reads as a sped-up timelapse (matching the fast chart)
+const SPEED = 180; // px/sec — 6× the real ~30 so the ticker reads as a sped-up timelapse (matching the fast chart)
 // Real strip track box (scraped): starts at x120, AFTER the pink "star"
 // buttons (x72–108), so we never cover them. Width spans to the Up/Down
 // controls. Background is the strip panel #0D1435 (C.panel) — transparent on

@@ -28,13 +28,17 @@ import type {
  * buildPricePath over the window — never a synthetic random walk.
  * ------------------------------------------------------------------ */
 
-export const PREV_TAIL_SEC = 5;
-export const WINDOW_SEC = 15;
+export const PREV_TAIL_SEC = 1;
+export const WINDOW_SEC = 13;
+export const LIVE_CANDLE_SEC = 60;
 
 /** The "god minute": bucket ticks by floor(t/60); among buckets with at least
  *  ~2 ticks, pick the one with the largest intra-minute move (max/min, with
  *  last/first as a tiebreak fallback). Returns gMin = bucketKey * 60. */
 export function godMinute(data: ChartData): number {
+  if (LIVE_CANDLE_SEC < 60) {
+    return data.pumpWindow.startT;
+  }
   const buckets = new Map<number, number[]>();
   for (const tk of data.ticks) {
     const k = Math.floor(tk.t / 60);
@@ -160,7 +164,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
 
   const { T0, T1 } = playbackWindow(data, fps);
   const { basePrice } = data.pumpWindow;
-  const minStart = Math.floor(T0 / 60); // minute bucket of the first live frame
+  const minStart = Math.floor(T0 / LIVE_CANDLE_SEC); // bucket of the first live frame
 
   // ---- Window-local price bounds for the replay. basePrice = the real price
   // at/just before T0 (the level the previous candle hands off from); peakPrice
@@ -191,7 +195,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
   // They render settled, packed one-per-slot to the left of the live area
   // (their irregular real spacing collapses into uniform history columns —
   // Axiom packs recent candles the same way). We keep the most recent ~46.
-  const ctxAll = candles.filter((c) => Math.floor(c.t / 60) < minStart);
+  const ctxAll = candles.filter((c) => c.t < T0);
   const MAX_CTX = 260;
   const ctx = ctxAll.slice(Math.max(0, ctxAll.length - MAX_CTX));
   const ctxCount = ctx.length;
@@ -209,7 +213,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
     ctxPeak,
   );
 
-  // Context candles occupy slots [0 .. ctxCount-1]; live minute buckets
+  // Context candles occupy slots [0 .. ctxCount-1]; live buckets
   // continue from ctxCount. A bucket's slot = ctxCount + (minute - minStart).
   const slotOfMinute = (minute: number) => ctxCount + (minute - minStart);
 
@@ -236,7 +240,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
 
   for (let f = 0; f < totalFrames; f++) {
     const realT = realTOf(f);
-    const minute = Math.floor(realT / 60);
+    const minute = Math.floor(realT / LIVE_CANDLE_SEC);
     formingMinuteAt[f] = minute;
 
     let b = buckets.get(minute);
@@ -267,6 +271,27 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
   // Lock every bucket except the one that is still forming on the final frame.
   const lastForming = formingMinuteAt[totalFrames - 1];
   for (const b of buckets.values()) if (b.minute !== lastForming) b.settled = true;
+
+  // ---- Frog "beat": a 0..1 envelope of how HARD the price is ripping UP right
+  // now. Only upward moves feed it (a dump reads 0 → the frog stops), with a
+  // fast attack to catch a rip and a slow decay so its energy lingers a beat.
+  // Normalized by the clip's own hardest surge so the frog uses its full range.
+  // This replaces the old cumulative-peak "lift", which sat flat until new highs
+  // printed mid-clip — the frog now reacts to every surge, not just the top.
+  const frogBeatAt = (() => {
+    const raw = new Array<number>(totalFrames).fill(0);
+    let env = 0;
+    for (let f = 0; f < totalFrames; f++) {
+      const prev = f > 0 ? live[f - 1].price : live[0].price;
+      const dp = prev > 0 ? (live[f].price - prev) / prev : 0;
+      const up = Math.max(0, dp); // dumps contribute nothing
+      env += (up - env) * (up > env ? 0.5 : 0.12); // fast attack, slow decay
+      raw[f] = env;
+    }
+    let mx = 0;
+    for (const v of raw) if (v > mx) mx = v;
+    return raw.map((v) => (mx > 1e-12 ? Math.min(1, v / mx) : 0));
+  })();
 
   // ---- Camera: same 4-gesture thumb as before, applied as a deviation from
   // the auto-fit framing (zoom multiplies the fit view, pan scrolls it).
@@ -522,10 +547,10 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
     // ---- Axis time labels (real wall-clock from realT at three x positions).
     const xToTime = (vx: number) => {
       const slot = viewRight - vx;
-      // Seconds-per-slot ≈ 60 in the live region; for context slots we walk
-      // back from realT by whole minutes so labels read as a minute grid.
+      // Seconds-per-slot follows the live candle size. For standard mode this
+      // is 60s; pump-story mode can use 1s/2s buckets to show many candles.
       const minutesBack = formingSlot - slot;
-      const t = realT - minutesBack * 60;
+      const t = realT - minutesBack * LIVE_CANDLE_SEC;
       const d = new Date(t * 1000);
       return `${String(d.getHours()).padStart(2, "0")}:${String(
         d.getMinutes(),
@@ -559,6 +584,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
       tape,
       mcapPulse,
       peakPulse,
+      frogBeat: frogBeatAt[f],
     });
   }
 

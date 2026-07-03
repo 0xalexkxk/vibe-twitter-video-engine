@@ -7,6 +7,7 @@ import {
 } from "remotion";
 import { C, FONT_MONO, FONT_READY, FONT_UI, FPS, H, W } from "./theme";
 import { buildTimeline, playbackWindow } from "./engine";
+import { buildTimelapse } from "./timelapse";
 import { Header } from "./Header";
 import { CandleChart } from "./CandleChart";
 import { TradeTape } from "./TradeTape";
@@ -46,9 +47,9 @@ const TfRow: React.FC<{ tf: string }> = ({ tf }) => (
     >
       {tf}
     </span>
-    <span style={{ color: C.text, fontFamily: FONT_UI, fontSize: 24 }}>市值</span>
+    <span style={{ color: C.text, fontFamily: FONT_UI, fontSize: 24 }}>Market Cap</span>
     <span style={{ color: C.textFaint, fontFamily: FONT_UI, fontSize: 24 }}>
-      / 价格
+      / Price
     </span>
     <span style={{ marginLeft: "auto", color: C.textFaint, fontSize: 26, letterSpacing: 8 }}>
       ⚙ ⤴ ⤢
@@ -63,7 +64,10 @@ export const PumpFunScreen: React.FC = () => {
     FONT_READY().then(() => continueRender(handle));
   }, [handle]);
   const timeline = useMemo(
-    () => buildTimeline(data, { totalFrames: DURATION, fps: FPS }),
+    () =>
+      data.mode === "timelapse"
+        ? buildTimelapse(data, { totalFrames: DURATION, fps: FPS })
+        : buildTimeline(data, { totalFrames: DURATION, fps: FPS }),
     [],
   );
   const view = timeline[Math.min(frame, timeline.length - 1)];

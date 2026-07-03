@@ -1,0 +1,37 @@
+{
+  "source": "Screenshot recreation; no original Figma vector layers were available.",
+  "recommended": {
+    "logo": "svg/market-iran.svg",
+    "chart": "svg/chart-all-series.svg",
+    "icons": [
+      "svg/icon-back.svg",
+      "svg/icon-share.svg",
+      "svg/icon-plus.svg",
+      "svg/icon-calendar.svg",
+      "svg/icon-book.svg",
+      "svg/icon-filter-add.svg"
+    ],
+    "button_variants": [
+      "svg/button-back.svg",
+      "svg/button-share.svg",
+      "svg/button-plus.svg"
+    ],
+    "css_tokens": "design-tokens.css"
+  },
+  "exact_raster_crops": [
+    "button-back-extracted.png",
+    "button-plus-extracted.png",
+    "button-share-extracted.png",
+    "chart-extracted-black.png",
+    "icon-book-extracted.png",
+    "icon-calendar-extracted.png",
+    "icon-filter-add-extracted.png",
+    "market-icon-extracted.png"
+  ],
+  "excluded": [
+    "iOS status-bar symbols",
+    "all screen text",
+    "list content that should be rendered as HTML",
+    "simple dividers/backgrounds better implemented in CSS"
+  ]
+}

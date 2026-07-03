@@ -1,0 +1,41 @@
+{
+  "name": "bFlork",
+  "ticker": "bFlork",
+  "avatar": "pumpfun/bflork-avatar.png",
+
+  "duration": 13,
+  "prevTailSec": 1,
+  "timeframe": "1m",
+  "language": "en",
+
+  "_comment": "bFlork (BSC pool 0xe5b3…97a3) — quick 13s rip from $35K base to the real ~$2.05M ATH (58.6x), settling ~$1.9M (54x). Pullbacks mirror the real GeckoTerminal arc (dip after the first pop, a $666K→$560K shake, and a $1.47M→$1.32M retest before the ATH wick). Tight zoom (90 candles) so it reads as a fast live pump.",
+
+  "history": {
+    "launchMcap": 35000,
+    "candleCount": 90,
+    "pattern": [
+      { "frac": 0.00, "mcap": 30000 },
+      { "frac": 0.60, "mcap": 33000 },
+      { "frac": 1.00, "mcap": 35000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.07, "mult": 2.00 },
+      { "frac": 0.14, "mult": 1.70 },
+      { "frac": 0.24, "mult": 4.60 },
+      { "frac": 0.36, "mult": 11.90 },
+      { "frac": 0.46, "mult": 15.00 },
+      { "frac": 0.55, "mult": 19.00 },
+      { "frac": 0.64, "mult": 16.00 },
+      { "frac": 0.74, "mult": 42.00 },
+      { "frac": 0.82, "mult": 37.70 },
+      { "frac": 0.93, "mult": 58.60 },
+      { "frac": 1.00, "mult": 54.30 }
+    ]
+  },
+
+  "poolLiquidity": 100000
+}

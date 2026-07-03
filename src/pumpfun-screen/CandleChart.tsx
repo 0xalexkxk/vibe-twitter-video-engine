@@ -26,6 +26,7 @@ export const CandleChart: React.FC<{
 
   const liveY = yOf(view.liveMcap);
   const liveColor = view.liveUp ? C.green : C.red;
+  const glow = view.breathGlow ?? 0; // 0.1 Hz fixation-anchor luminance pulse
   const entryX = view.entry ? xOf(view.entry.vx) : null;
   const refreshCx = PLOT_L + plotW / 2;
   const refreshCy = plotH - 150;
@@ -133,7 +134,7 @@ export const CandleChart: React.FC<{
             opacity={0.9}
           />
           <g transform={`translate(${entryX}, 42)`}>
-            <circle r={34} fill="url(#entryHalo)" />
+            <circle r={30 + glow * 12} fill="url(#entryHalo)" opacity={0.55 + glow * 0.45} />
             {(() => {
               const w = 22;
               const cy = 6;
@@ -146,7 +147,7 @@ export const CandleChart: React.FC<{
                   <path
                     d={gem}
                     fill={C.green}
-                    opacity={0.5}
+                    opacity={0.4 + glow * 0.5}
                     filter="url(#entryGlow)"
                   />
                   <path d={gem} fill={C.green} />

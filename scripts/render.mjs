@@ -35,9 +35,19 @@ const outFile = path.join(outDir, `${symbol}-${lang}-${stamp}.mp4`);
 
 console.log(`🎬 Rendering ${symbol} → ${path.relative(root, outFile)}`);
 
+const composition = process.env.MAKE_COMPOSITION || 'VibeScreen';
+// Invoke the Remotion CLI entry with Node directly (no `npx`, no shell) so
+// output paths containing spaces (e.g. "Рабочий стол") are passed intact.
+const remotionCli = path.join(
+  root,
+  'node_modules',
+  '@remotion',
+  'cli',
+  'remotion-cli.js',
+);
 const child = spawn(
-  'npx',
-  ['remotion', 'render', 'src/index.ts', 'VibeScreen', outFile],
+  process.execPath,
+  [remotionCli, 'render', 'src/index.ts', composition, outFile],
   { cwd: root, stdio: 'inherit' },
 );
 

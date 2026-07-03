@@ -1,0 +1,42 @@
+{
+  "name": "The Top Bull",
+  "ticker": "TATE",
+  "avatar": "pumpfun/tate-avatar.png",
+
+  "duration": 18,
+  "timeframe": "1m",
+  "language": "en",
+
+  "_comment": "Real on-chain arc from GeckoTerminal (pool B9c9dVwS…LjLzpX). Launch floor ~$95K-$150K, long flat accumulation, then the rip to an ATH of $3.78M with a mid-pump pullback (~$1.7M -> $1.2M -> recovery), tall ATH wick, settling ~$2.0M. Live candle opens at the $150K launchpad; peak 25.2x ($3.78M), close 13.3x ($2.0M). Wide-zoom dexscreener reference -> long flat history (candleCount 200).",
+
+  "history": {
+    "launchMcap": 90000,
+    "candleCount": 200,
+    "pattern": [
+      { "frac": 0.00, "mcap": 90000 },
+      { "frac": 0.45, "mcap": 108000 },
+      { "frac": 0.70, "mcap": 122000 },
+      { "frac": 0.88, "mcap": 138000 },
+      { "frac": 1.00, "mcap": 150000 }
+    ]
+  },
+
+  "livePump": {
+    "anchors": [
+      { "frac": 0.00, "mult": 1.00 },
+      { "frac": 0.08, "mult": 2.00 },
+      { "frac": 0.15, "mult": 1.67 },
+      { "frac": 0.24, "mult": 4.00 },
+      { "frac": 0.33, "mult": 5.80 },
+      { "frac": 0.42, "mult": 7.90 },
+      { "frac": 0.50, "mult": 11.40 },
+      { "frac": 0.58, "mult": 8.10 },
+      { "frac": 0.68, "mult": 11.60 },
+      { "frac": 0.83, "mult": 25.20 },
+      { "frac": 0.92, "mult": 18.50 },
+      { "frac": 1.00, "mult": 13.30 }
+    ]
+  },
+
+  "poolLiquidity": 110000
+}
