@@ -152,14 +152,25 @@ export function buildTimelapse(
   // WARP_FLOOR = min time a dead-flat step still gets (never freezes); WARP_GAIN
   // = extra time the most-trending step earns. Set GAIN=0 for uniform playback.
   const WARP_FLOOR = 0.3;
-  const WARP_GAIN = 4.0;
+  const WARP_GAIN = 6.0;
+  // Contrast curve: only the STEEPEST rips earn full dwell time; a slow, messy
+  // grind-up (net-positive but gentle) gets squashed toward the floor and
+  // fast-forwards. Higher = more ruthless about spending time only on real rips.
+  const ACT_POW = 1.8;
   const WARP_WIN = 5; // candles each side → net move measured over ~2·WIN span
+  // Directional warp: a pump clip should dwell on the RIP and fast-forward the
+  // pain. UP net-moves earn full dwell time; DOWN net-moves (retraces, dumps)
+  // are damped hard so they zip past near WARP_FLOOR — the whole clip reads as
+  // pumping. Chop (net ≈ 0) already fast-forwards. DOWN_DAMP=0 would erase dumps
+  // entirely; a small value keeps a glimpse of the wick before moving on.
+  const DOWN_DAMP = 0.12;
   const seg = Math.max(1, total - 1);
   const rawAct = new Array<number>(seg).fill(0);
   for (let i = 0; i < seg; i++) {
     const a = candles[Math.max(0, i - WARP_WIN)].c;
     const b = candles[Math.min(total - 1, i + 1 + WARP_WIN)].c;
-    rawAct[i] = a > 0 && b > 0 ? Math.abs(Math.log(b / a)) : 0;
+    const net = a > 0 && b > 0 ? Math.log(b / a) : 0;
+    rawAct[i] = net >= 0 ? net : -net * DOWN_DAMP;
   }
   // Smooth activity over ±2 steps so the speed eases in/out instead of jerking.
   const smoothAct = rawAct.map((_, i) => {
@@ -172,7 +183,7 @@ export function buildTimelapse(
     return s / n;
   });
   const maxAct = Math.max(1e-9, ...smoothAct);
-  const segW = smoothAct.map((a) => WARP_FLOOR + WARP_GAIN * (a / maxAct));
+  const segW = smoothAct.map((a) => WARP_FLOOR + WARP_GAIN * Math.pow(a / maxAct, ACT_POW));
   const cumW = new Array<number>(total).fill(0);
   for (let i = 0; i < seg; i++) cumW[i + 1] = cumW[i] + segW[i];
   const totalW = cumW[total - 1] || 1;
