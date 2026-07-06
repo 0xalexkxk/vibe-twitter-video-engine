@@ -315,10 +315,25 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
     fps,
     pumpWindow: { startT: T0, endT: T1, basePrice: winBase, peakPrice: winPeak },
     walkShape: historical
-      ? // Front-loaded HARD: rises from frame 0 with an ease-out climb
-        // (boomPow < 1) so the pump is unmistakably ripping in the first
-        // second, then keeps climbing to the ATH for a big finish.
-        { riseStart: 0.01, boomPow: 0.8, settleStart: 0.94 }
+      ? // Real-time PUMP-AND-DUMP: one live candle that rips, pulls back, rips
+        // higher, pulls back, then rips to the ATH — dips on the way up, not a
+        // straight bar. Front-loaded (first pop by ~1s). Levels are fractions
+        // of base->peak; the last anchor lands exactly on the ATH.
+        {
+          riseStart: 0.01,
+          boomPow: 0.8,
+          settleStart: 0.94,
+          anchors: [
+            [0.0, 0.0],
+            [0.13, 0.4], // pop off the base (noticeable in the first second)
+            [0.26, 0.26], // dip
+            [0.44, 0.62], // rip to a higher high
+            [0.58, 0.47], // dip
+            [0.78, 0.9], // rip again
+            [0.88, 0.75], // final shakeout dip
+            [1.0, 1.0], // rip into the all-time high
+          ],
+        }
       : undefined,
   });
 

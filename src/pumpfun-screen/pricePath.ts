@@ -71,12 +71,25 @@ export interface WalkShape {
   riseStart: number; // frac before which the price sits flat at base
   boomPow: number; // climb contrast: >1 ease-in (flat early), <1 ease-out
   settleStart: number; // frac after which it eases from peak to a touch below
+  /** Optional pump-and-dump macro: [frac, level 0..1] anchors the price walks
+   *  through (level 0 = basePrice, 1 = peakPrice). When present it OVERRIDES the
+   *  monotonic riseStart/boomPow/settleStart curve, so the single live candle
+   *  rips, pulls back, rips again — a real-time pump that dips on the way up. */
+  anchors?: Array<[number, number]>;
 }
 const DEFAULT_SHAPE: WalkShape = {
   riseStart: 0.28,
   boomPow: 2.1,
   settleStart: 0.82,
 };
+
+// Smootherstep — ease with zero velocity at both ends, for organic anchor-to-
+// anchor motion (each pump/dip accelerates out and settles in).
+function smoother(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
 
 export function buildPricePath(
   ticks: Tick[],
@@ -210,28 +223,36 @@ function synthWalk(
   // so a thinner pool chops harder.
   const impact = impactFraction(Math.max(1, pool.liquidityUsd * 0.01), pool.liquidityUsd);
 
-  const { riseStart, boomPow, settleStart } = shape;
+  const { riseStart, boomPow, settleStart, anchors } = shape;
   const boomSpan = Math.max(1e-6, settleStart - riseStart);
   const settleSpan = Math.max(1e-6, 1 - settleStart);
+  const range = peakPrice - basePrice;
+
+  // Macro level in [0,1] at clip fraction p. Anchor mode walks a pump/dump
+  // path (rip, retrace, rip); otherwise the monotonic climb-and-settle curve.
+  const macroLevel = (p: number): number => {
+    if (anchors && anchors.length >= 2) {
+      if (p <= anchors[0][0]) return anchors[0][1];
+      const last = anchors[anchors.length - 1];
+      if (p >= last[0]) return last[1];
+      let i = 0;
+      while (i < anchors.length - 1 && anchors[i + 1][0] < p) i++;
+      const [p0, l0] = anchors[i];
+      const [p1, l1] = anchors[i + 1];
+      return l0 + (l1 - l0) * smoother((p - p0) / Math.max(1e-6, p1 - p0));
+    }
+    if (p < riseStart) return 0;
+    if (p < settleStart) return Math.pow((p - riseStart) / boomSpan, boomPow);
+    // monotonic tail eases to a touch below peak (level 0.88)
+    return 1 + (0.88 - 1) * Easing.out(Easing.ease)((p - settleStart) / settleSpan);
+  };
 
   let prev = basePrice;
   let lastWiggle = 0;
-  const settle = peakPrice - (peakPrice - basePrice) * 0.12; // a touch below peak
 
   for (let f = 0; f < N; f++) {
     const p = N <= 1 ? 1 : f / (N - 1);
-    // Macro skeleton: optional flat base, climb to peak, settle just below.
-    // riseStart ~0 + boomPow ~1 front-loads the rip (moves from frame 0).
-    let base: number;
-    if (p < riseStart) {
-      base = basePrice;
-    } else if (p < settleStart) {
-      const r = (p - riseStart) / boomSpan;
-      base = basePrice + (peakPrice - basePrice) * Math.pow(r, boomPow);
-    } else {
-      const r = (p - settleStart) / settleSpan;
-      base = peakPrice + (settle - peakPrice) * Easing.out(Easing.ease)(r);
-    }
+    const base = basePrice + range * macroLevel(p);
 
     const rng = lcg(f * 40503 + 7);
     let wiggle = rng() * 2 - 1;
