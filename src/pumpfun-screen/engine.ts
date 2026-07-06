@@ -262,10 +262,17 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
 
   // ---- Live price series: REAL ticks replayed tick-by-tick over [T0, T1].
   // Passing startT=T0 includes the previous-candle tail before the boundary.
+  // Historical (candle-backed) mode has no tick staircase, so the synth walk
+  // draws the candle — front-loaded (rises from frame 0, near-linear climb) so
+  // the pump is RIPPING from the first second and grabs attention immediately,
+  // instead of the default flat-base → late-boom shape.
   const live = buildPricePath(liveTicks, data.pool, {
     totalFrames,
     fps,
     pumpWindow: { startT: T0, endT: T1, basePrice: winBase, peakPrice: winPeak },
+    walkShape: historical
+      ? { riseStart: 0.02, boomPow: 1.15, settleStart: 0.9 }
+      : undefined,
   });
 
 

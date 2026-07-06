@@ -63,6 +63,21 @@ function impactFraction(usd: number, liquidityUsd: number): number {
   return clamp(usd / liquidityUsd, 0.0004, 0.06);
 }
 
+/** Macro shape of the synth walk's climb (fractions of the clip). Defaults give
+ *  the classic slow-base → boom → settle. A front-loaded shape (riseStart ~0,
+ *  boomPow ~1) makes the rip visible from the very first second — used by the
+ *  historical god candle so the pump reads as ripping immediately. */
+export interface WalkShape {
+  riseStart: number; // frac before which the price sits flat at base
+  boomPow: number; // climb contrast: >1 ease-in (flat early), <1 ease-out
+  settleStart: number; // frac after which it eases from peak to a touch below
+}
+const DEFAULT_SHAPE: WalkShape = {
+  riseStart: 0.28,
+  boomPow: 2.1,
+  settleStart: 0.82,
+};
+
 export function buildPricePath(
   ticks: Tick[],
   pool: Pool,
@@ -70,15 +85,16 @@ export function buildPricePath(
     totalFrames: number;
     fps: number;
     pumpWindow: { startT: number; endT: number; basePrice: number; peakPrice: number };
+    walkShape?: WalkShape;
   },
 ): PriceFrame[] {
-  const { totalFrames, pumpWindow } = opts;
+  const { totalFrames, pumpWindow, walkShape } = opts;
   const { startT, endT, basePrice, peakPrice } = pumpWindow;
   const N = Math.max(1, Math.floor(totalFrames));
 
   // ---- Fallback: no real ticks → liquidity-scaled oscillating random walk ----
   if (!ticks || ticks.length === 0) {
-    return synthWalk(pool, basePrice, peakPrice, N);
+    return synthWalk(pool, basePrice, peakPrice, N, walkShape);
   }
 
   // ---- 1. Select the window (inclusive), sorted ascending by time ----
@@ -186,6 +202,7 @@ function synthWalk(
   basePrice: number,
   peakPrice: number,
   N: number,
+  shape: WalkShape = DEFAULT_SHAPE,
 ): PriceFrame[] {
   const out: PriceFrame[] = new Array(N);
   const floorPrice = Math.max(1e-15, basePrice * 0.5);
@@ -193,21 +210,26 @@ function synthWalk(
   // so a thinner pool chops harder.
   const impact = impactFraction(Math.max(1, pool.liquidityUsd * 0.01), pool.liquidityUsd);
 
+  const { riseStart, boomPow, settleStart } = shape;
+  const boomSpan = Math.max(1e-6, settleStart - riseStart);
+  const settleSpan = Math.max(1e-6, 1 - settleStart);
+
   let prev = basePrice;
   let lastWiggle = 0;
   const settle = peakPrice - (peakPrice - basePrice) * 0.12; // a touch below peak
 
   for (let f = 0; f < N; f++) {
     const p = N <= 1 ? 1 : f / (N - 1);
-    // Macro skeleton: slow base, vertical boom, settle below peak.
+    // Macro skeleton: optional flat base, climb to peak, settle just below.
+    // riseStart ~0 + boomPow ~1 front-loads the rip (moves from frame 0).
     let base: number;
-    if (p < 0.28) {
+    if (p < riseStart) {
       base = basePrice;
-    } else if (p < 0.82) {
-      const r = (p - 0.28) / 0.54;
-      base = basePrice + (peakPrice - basePrice) * Math.pow(r, 2.1);
+    } else if (p < settleStart) {
+      const r = (p - riseStart) / boomSpan;
+      base = basePrice + (peakPrice - basePrice) * Math.pow(r, boomPow);
     } else {
-      const r = (p - 0.82) / 0.18;
+      const r = (p - settleStart) / settleSpan;
       base = peakPrice + (settle - peakPrice) * Easing.out(Easing.ease)(r);
     }
 
@@ -218,7 +240,7 @@ function synthWalk(
     if (rng() < 0.3) wiggle *= 0.15; // stall
     lastWiggle = wiggle;
 
-    const regime = p < 0.28 ? 0.4 : p < 0.82 ? 1 : 0.6;
+    const regime = p < riseStart ? 0.4 : p < settleStart ? 1 : 0.6;
     const amp = base * (impact * 1.4 + 0.003) * regime;
     let price = base + wiggle * amp;
     price = Math.max(floorPrice, price);
