@@ -2,23 +2,24 @@
 /* eslint-env node */
 /**
  * pump.mjs — the whole change in ONE command.
- *   window (slice + solve + write active.json) → render → verify stills.
+ *   data prep (write active.json) → render → verify stills.
  *
- *   npm run pump <ticker> -- --start=idx:106 --end=peak [--pump-at=1] [flags]
+ *   node scripts/pumpfun/pump.mjs <ticker> [flags]
  *
- * Forwards every window.mjs flag (--start --end --pump-at --pop-x --slots
- * --pure --mode). Then renders the chosen composition and drops 3 verify
- * stills (1s / mid / end) next to the mp4 so you can eyeball the storyboard
- * without extra commands.
+ * DEFAULT MODE IS REALTIME: the single god candle forming tick-by-tick, zoomed
+ * in hard (engine.ts buildTimeline picks the god minute itself). active.json is
+ * stamped mode:"live" straight from data/<ticker>.json - no slicing, no warp.
+ *
+ * TIMELAPSE (the fast-forward many-candles look) is opt-in via --timelapse;
+ * only then does window.mjs run, and every window flag is forwarded
+ * (--start --end --pump-at --pop-x --slots --pure --mode). Iterate that
+ * storyboard first with `node scripts/pumpfun/window.mjs <t> ... --dry`.
  *
  * Extra flags:
  *   --comp=PumpFunScreen   composition (default PumpFunScreen; VibeScreen = blue UI)
  *   --lang=en              en | zh
  *   --no-verify            skip the 3 stills
- *   --window-only          just write active.json + print storyboard, don't render
- *
- * Use `node scripts/pumpfun/window.mjs <t> … --dry` first to iterate on the
- * storyboard for free; run pump.mjs once the table reads right.
+ *   --window-only          just write active.json, don't render
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -33,7 +34,7 @@ const run = (args, env) =>
 
 const args = process.argv.slice(2);
 if (!args[0] || args[0].startsWith("--")) {
-  console.error("Usage: npm run pump <ticker> -- --start=… [--end=peak] [--pump-at=1] [--comp=PumpFunScreen] [--no-verify] [--window-only]");
+  console.error("Usage: node scripts/pumpfun/pump.mjs <ticker> [--timelapse --start=... --end=peak --pump-at=1] [--comp=PumpFunScreen] [--no-verify] [--window-only]");
   process.exit(1);
 }
 const take = (name, dflt) => {
@@ -44,14 +45,38 @@ const comp = take("comp", "PumpFunScreen");
 const lang = take("lang", "en");
 const skipVerify = args.includes("--no-verify");
 const windowOnly = args.includes("--window-only");
+const timelapse = args.includes("--timelapse");
 // window.mjs gets everything except pump.mjs-only flags and any stray --dry.
 const winArgs = args.filter(
-  (a) => !/^--(comp|lang|no-verify|window-only|dry)(=|$)/.test(a),
+  (a) => !/^--(comp|lang|no-verify|window-only|timelapse|dry)(=|$)/.test(a),
 );
 
-// 1. WINDOW — write active.json (+ storyboard)
-console.log("── window ──────────────────────────────");
-if (run([path.join(__dirname, "window.mjs"), ...winArgs]).status !== 0) process.exit(1);
+// 1. DATA PREP — write active.json
+if (timelapse) {
+  // Opt-in fast-forward look: window.mjs slices + solves + stamps mode:timelapse.
+  console.log("── window (timelapse) ──────────────────");
+  if (run([path.join(__dirname, "window.mjs"), ...winArgs]).status !== 0) process.exit(1);
+} else {
+  // DEFAULT: realtime god-candle mode. The engine picks the god minute itself;
+  // active.json is the fetched snapshot stamped mode:"live".
+  console.log("── realtime god candle ─────────────────");
+  const windowish = winArgs.slice(1).filter((a) => a.startsWith("--"));
+  if (windowish.length) {
+    console.log(`note: ${windowish.join(" ")} are timelapse flags - realtime ignores them (add --timelapse to use them)`);
+  }
+  const ticker = String(args[0]).toLowerCase();
+  const srcFile = ticker.endsWith(".json")
+    ? path.resolve(process.cwd(), args[0])
+    : path.join(ROOT, "src/pumpfun-screen/data", `${ticker}.json`);
+  const d = JSON.parse(fs.readFileSync(srcFile, "utf8"));
+  delete d.warp; // timelapse-only leftover
+  const out = { ...d, mode: "live" };
+  fs.writeFileSync(
+    path.join(ROOT, "src/pumpfun-screen/data/active.json"),
+    JSON.stringify(out),
+  );
+  console.log("wrote   src/pumpfun-screen/data/active.json (mode:live) → single god candle, real time");
+}
 if (windowOnly) process.exit(0);
 
 // 2. RENDER

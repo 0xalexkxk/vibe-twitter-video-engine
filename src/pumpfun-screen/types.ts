@@ -49,6 +49,11 @@ export interface ChartData {
    *  the chart building itself); undefined/"live" uses the single-god-candle
    *  real-time engine. */
   mode?: "live" | "timelapse";
+  /** Timelapse only. When false, the playback warp is disabled and the live edge
+   *  scrolls at a CONSTANT candles-per-second (even pace, no fast-forwarding flat
+   *  stretches / dwelling on pumps). Undefined/true keeps the default directional
+   *  warp. Set false for a calm, un-accelerated 1-minute-candle replay. */
+  warp?: boolean;
 }
 
 /** A candle positioned in the viewport. x is in candle-units from the right edge
@@ -113,6 +118,10 @@ export interface EngineConfig {
    *  real Vibe chart. When true, the camera holds zoom=1, pan=0 throughout. */
   stableCamera?: boolean;
   /** Override the resting candle count (default 72). Desktop wants a fuller,
-   *  wider view that hugs the right edge. */
+   *  wider view that hugs the right edge; the pump.fun mobile skin runs tight
+   *  (god candle plus a few context candles). */
   baseView?: number;
+  /** Vertical padding around the visible candles as a fraction of their range
+   *  (default 0.14). Smaller = the god candle fills more of the frame. */
+  yPad?: number;
 }

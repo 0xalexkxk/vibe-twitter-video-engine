@@ -1,8 +1,10 @@
 import React, { useMemo } from "react";
 import {
   AbsoluteFill,
+  Audio,
   continueRender,
   delayRender,
+  staticFile,
   useCurrentFrame,
 } from "remotion";
 import { C, FONT_MONO, FONT_READY, FONT_UI, FPS, H, W } from "./theme";
@@ -67,13 +69,28 @@ export const PumpFunScreen: React.FC = () => {
     () =>
       data.mode === "timelapse"
         ? buildTimelapse(data, { totalFrames: DURATION, fps: FPS })
-        : buildTimeline(data, { totalFrames: DURATION, fps: FPS }),
+        : // Realtime god-candle mode, framed TIGHT (100xgem style): the god
+          // candle plus a few context candles filling most of the frame, with a
+          // tight y-range so micro wicks stay visible.
+          buildTimeline(data, {
+            totalFrames: DURATION,
+            fps: FPS,
+            baseView: 6,
+            yPad: 0.1,
+          }),
     [],
   );
   const view = timeline[Math.min(frame, timeline.length - 1)];
 
   return (
     <AbsoluteFill style={{ background: C.bg }}>
+      {/* Music on every post. Trimmed to the clip, entering at the track's
+          drop; the render is still deterministic frame-for-frame. */}
+      <Audio
+        src={staticFile("music/pump.mp3")}
+        startFrom={Math.round(35 * FPS)}
+        volume={0.56}
+      />
       <div style={{ display: "flex", flexDirection: "column", height: H, width: W }}>
         <Header data={data} view={view} />
         <CandleChart view={view} width={W} height={CHART_H} />

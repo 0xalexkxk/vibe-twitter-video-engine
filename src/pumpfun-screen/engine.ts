@@ -32,12 +32,23 @@ export const PREV_TAIL_SEC = 1;
 export const WINDOW_SEC = 12;
 export const LIVE_CANDLE_SEC = 60;
 
-/** The "god minute": bucket ticks by floor(t/60); among buckets with at least
- *  ~2 ticks, pick the one with the largest intra-minute move (max/min, with
- *  last/first as a tiebreak fallback). Returns gMin = bucketKey * 60. */
-export function godMinute(data: ChartData): number {
+/* A live tape rip must move at least this much within its best minute for the
+ * tick-based god minute to win. Below it the tape is just chop and the real
+ * story lives in the candle history instead. */
+const GOD_TICK_MIN_MOVE = 1.15;
+
+/** The god pick: which minute the clip watches, and whether real ticks back it.
+ *
+ *  Tick path: bucket ticks by floor(t/60); among buckets with >= 2 ticks, take
+ *  the strongest NET-UP minute (a dump minute never wins the show). If that
+ *  best up-move is weak (< GOD_TICK_MIN_MOVE), the tape is quiet and we fall
+ *  back to the candle history: the biggest up-candle (close/open), preferring
+ *  a candle that breaks the running all-time high when one comes close, since
+ *  new highs printing live is the whole show. Candle-backed picks return
+ *  tickBacked:false so the caller knows no real tick staircase exists there. */
+function godPick(data: ChartData): { gMin: number; tickBacked: boolean } {
   if (LIVE_CANDLE_SEC < 60) {
-    return data.pumpWindow.startT;
+    return { gMin: data.pumpWindow.startT, tickBacked: true };
   }
   const buckets = new Map<number, number[]>();
   for (const tk of data.ticks) {
@@ -50,6 +61,7 @@ export function godMinute(data: ChartData): number {
   let bestMove = -Infinity;
   for (const [k, prices] of buckets) {
     if (prices.length < 2) continue;
+    if (prices[prices.length - 1] < prices[0]) continue; // net down: not the show
     const mn = Math.min(...prices);
     const mx = Math.max(...prices);
     const move = mn > 0 ? mx / mn : Math.abs(prices[prices.length - 1] / prices[0]);
@@ -58,25 +70,69 @@ export function godMinute(data: ChartData): number {
       bestKey = k;
     }
   }
-  // Fallback: no multi-tick bucket → derive from the pump window start.
-  if (bestKey === null) {
-    return Math.floor(data.pumpWindow.startT / 60) * 60;
+  if (bestKey !== null && bestMove >= GOD_TICK_MIN_MOVE) {
+    return { gMin: bestKey * 60, tickBacked: true };
   }
-  return bestKey * 60;
+
+  // Quiet tape: the pump lives in the candle history. Scan for the biggest
+  // green candle; an ATH-breaking candle wins the tie when its move is at
+  // least ~half as strong as the raw biggest (Peak badge ticks up live).
+  let bestIdx = -1;
+  let bestScore = 1;
+  let bestAthIdx = -1;
+  let bestAthScore = 1;
+  let runHigh = -Infinity;
+  data.candles.forEach((c, i) => {
+    const prevHigh = runHigh;
+    if (c.h > runHigh) runHigh = c.h;
+    if (!(c.c > c.o) || !(c.o > 0)) return;
+    const score = c.c / c.o;
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+    if (c.h >= prevHigh && score > bestAthScore) {
+      bestAthScore = score;
+      bestAthIdx = i;
+    }
+  });
+  const athWins =
+    bestAthIdx >= 0 && bestAthScore - 1 >= (bestScore - 1) * 0.55;
+  const idx = athWins ? bestAthIdx : bestIdx;
+  if (idx >= 0) {
+    return {
+      gMin: Math.floor(data.candles[idx].t / 60) * 60,
+      tickBacked: false,
+    };
+  }
+
+  // Nothing green in the candles either: keep the old tick pick, then the
+  // pump window start as the last resort.
+  if (bestKey !== null) return { gMin: bestKey * 60, tickBacked: true };
+  return {
+    gMin: Math.floor(data.pumpWindow.startT / 60) * 60,
+    tickBacked: true,
+  };
 }
 
-/** True real-time playback window + clip length. The clip is WINDOW_SEC real
- *  seconds: PREV_TAIL_SEC of the previous candle's tail, then the god candle
- *  opening on the boundary and forming for the rest. DURATION = WINDOW_SEC * FPS
- *  so 1 video-second = 1 real-second exactly. Exported so PumpFunScreen sets the
- *  composition duration to match. */
+/** Back-compat export: the chosen god minute's epoch second. */
+export function godMinute(data: ChartData): number {
+  return godPick(data).gMin;
+}
+
+/** True real-time playback window + clip length. Tick-backed clips arrive
+ *  PREV_TAIL_SEC before the boundary (previous candle ticks out and closes,
+ *  god candle opens); candle-backed (historical) clips open ON the god candle,
+ *  since no real tick tail exists to replay before it. DURATION = WINDOW_SEC
+ *  * FPS so 1 video-second = 1 real-second exactly. Exported so PumpFunScreen
+ *  sets the composition duration to match. */
 export function playbackWindow(data: ChartData, fps: number) {
-  const gMin = godMinute(data);
-  const T0 = gMin - PREV_TAIL_SEC;
+  const { gMin, tickBacked } = godPick(data);
+  const T0 = tickBacked ? gMin - PREV_TAIL_SEC : gMin;
   const T1 = T0 + WINDOW_SEC;
   const videoSeconds = WINDOW_SEC;
   const DURATION = Math.max(1, Math.round(WINDOW_SEC * fps));
-  return { T0, T1, gMin, videoSeconds, DURATION };
+  return { T0, T1, gMin, tickBacked, videoSeconds, DURATION };
 }
 
 /* ---- nice ladder ---------------------------------------------------- */
@@ -162,7 +218,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
   const mp = data.token.mcapPerPrice || 1;
   const { totalFrames, fps } = cfg;
 
-  const { T0, T1 } = playbackWindow(data, fps);
+  const { T0, T1, gMin, tickBacked } = playbackWindow(data, fps);
   const { basePrice } = data.pumpWindow;
   const minStart = Math.floor(T0 / LIVE_CANDLE_SEC); // bucket of the first live frame
 
@@ -178,13 +234,35 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
     else break;
   }
   const inWin = sortedTicks.filter((tk) => tk.t >= T0 && tk.t <= T1);
-  const winPeak = inWin.length
+  let winPeak = inWin.length
     ? Math.max(...inWin.map((tk) => tk.price))
     : Math.max(winBase, basePrice);
 
+  // ---- Candle-backed (historical) god minute: the tick tape does not reach
+  // that far back, so the walk envelope comes from the candles themselves. The
+  // previous candle's close hands off the base and the god candle's high is the
+  // target; with no ticks passed in, pricePath forms the candle with its
+  // deterministic synth walk (base -> peak, liquidity-scaled chop). The macro
+  // move stays real: it is the candle's own OHLC.
+  let liveTicks = ticks;
+  const historical = !tickBacked && inWin.length < 8;
+  if (historical) {
+    const god = candles.find(
+      (c) => c.t >= gMin && c.t < gMin + LIVE_CANDLE_SEC,
+    );
+    let prevC: Candle | null = null;
+    for (const c of candles) {
+      if (c.t < gMin) prevC = c;
+      else break;
+    }
+    winBase = prevC ? prevC.c : god ? god.o : winBase;
+    winPeak = god ? god.h : winPeak;
+    liveTicks = []; // no real staircase exists here: force the synth walk
+  }
+
   // ---- Live price series: REAL ticks replayed tick-by-tick over [T0, T1].
   // Passing startT=T0 includes the previous-candle tail before the boundary.
-  const live = buildPricePath(ticks, data.pool, {
+  const live = buildPricePath(liveTicks, data.pool, {
     totalFrames,
     fps,
     pumpWindow: { startT: T0, endT: T1, basePrice: winBase, peakPrice: winPeak },
@@ -200,9 +278,17 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
   const ctx = ctxAll.slice(Math.max(0, ctxAll.length - MAX_CTX));
   const ctxCount = ctx.length;
   // The launch base for the multiples: foot of the run we can see. Prefer the
-  // pump's own base; fall back to the oldest context low.
-  const launchPrice =
-    basePrice > 0 ? basePrice : ctx.length ? ctx[0].l : live[0].price;
+  // pump's own base; fall back to the oldest context low. Historical windows
+  // use the lowest context low instead: the recent-tape base is an arbitrary
+  // level relative to an old god candle, while the run's true foot makes the
+  // header multiple tell the real launch-to-now story.
+  const launchPrice = historical && ctx.length
+    ? Math.min(...ctx.map((c) => c.l))
+    : basePrice > 0
+      ? basePrice
+      : ctx.length
+        ? ctx[0].l
+        : live[0].price;
   const launchMcap = launchPrice * mp;
 
   // Seed the running peak from settled context + any ticks before T0, so the
@@ -299,8 +385,15 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
   const camera = cfg.stableCamera
     ? new Array(totalFrames).fill({ zoom: 1, pan: 0 })
     : buildCamera({ totalFrames, fps });
-  const RIGHT_GAP = 5; // empty slots kept to the right of the live edge
-  const BASE_GOD_X = 5; // resting offset of the live edge from the right edge
+  // Resting candle count. The pump.fun mobile skin runs TIGHT (god candle plus
+  // a few context candles, 100xgem style); Vibe skins pass a wide baseView.
+  const BASE_VIEW = cfg.baseView ?? 72;
+  // Live-edge offset from the right edge and the zoom-in floor both scale with
+  // the view so tight framings stay tight under camera gestures.
+  const BASE_GOD_X = Math.max(2, Math.min(5, Math.round(BASE_VIEW * 0.25)));
+  const MIN_VIEW = Math.max(4, Math.min(48, Math.round(BASE_VIEW * 0.6)));
+  // Vertical padding around the visible candles as a fraction of their range.
+  const YPAD = cfg.yPad ?? 0.14;
 
   // Eased autoscale state (token-price units → mcap via mp at emit time).
   // These are placeholders: frame 0 snaps dispMin/dispMax to the fitted range
@@ -407,11 +500,10 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
     // ---- Framing. The fit view spans [first context slot .. live edge] plus a
     // small right gap; the camera deviates from it.
     const cam = camera[f];
-    // Vibe skin: ~70 fat, clearly-readable candles (a "15m" perp-chart look)
-    // rather than the pump.fun skin's dense 240-candle history. The recent
-    // window is what shows; long pre-pump history is cropped to keep candles fat.
-    const BASE_VIEW = cfg.baseView ?? 72;
-    const viewCount = Math.max(48, Math.min(180, Math.round(BASE_VIEW * cam.zoom)));
+    const viewCount = Math.max(
+      MIN_VIEW,
+      Math.min(180, Math.round(BASE_VIEW * cam.zoom)),
+    );
     const godX = Math.max(
       2,
       Math.min(Math.max(2, viewCount - 4), BASE_GOD_X + cam.pan),
@@ -478,7 +570,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
 
     // ---- Autoscale: ease toward padded bounds of visible candles (incl. the
     // forming god candle, whose growing high pushes the top up).
-    const pad = (tMax - tMin) * 0.14 + tMax * 0.001;
+    const pad = (tMax - tMin) * YPAD + tMax * 0.001;
     const targetMax = tMax + pad;
     const targetMin = Math.max(0, tMin - pad * 1.4);
     if (f === 0) {
