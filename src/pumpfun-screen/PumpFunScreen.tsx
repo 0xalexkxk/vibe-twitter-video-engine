@@ -85,9 +85,9 @@ export const PumpFunScreen: React.FC = () => {
   return (
     <AbsoluteFill style={{ background: C.bg }}>
       {/* Music on every post. pump.mp3 is pre-mastered to the track's DROP
-          (12s, -14 LUFS, TP -2 dB) so it lands from frame 0 in sync with the
-          pump. 0.70 keeps it present but gentle so it never startles. */}
-      <Audio src={staticFile("music/pump.mp3")} volume={0.7} />
+          (-14 LUFS, TP -2 dB) so it lands from frame 0 in sync with the pump.
+          0.45 keeps it a quiet background bed (~-21 LUFS) so it never startles. */}
+      <Audio src={staticFile("music/pump.mp3")} volume={0.45} />
       <div style={{ display: "flex", flexDirection: "column", height: H, width: W }}>
         <Header data={data} view={view} />
         <CandleChart view={view} width={W} height={CHART_H} />
