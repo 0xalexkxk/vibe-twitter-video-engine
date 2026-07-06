@@ -1,12 +1,16 @@
 ---
 name: pump-video
-description: Make a pump video from a DEX link/pool/ticker end-to-end (fetch → analyze → window → render → verify) in ~1 minute. Use when the user drops a dexscreener/GeckoTerminal link or ticker and wants a video ("make a vid with this token", "сделай видео с этим токеном", "make a pump video", "памп видео"). Covers Solana, BSC, and any GeckoTerminal network.
+description: Make a pump video from a DEX link/pool/ticker end-to-end. Use when the user drops a dexscreener/GeckoTerminal link or ticker and wants a video ("make a vid with this token", "сделай видео с этим токеном", "make a pump video", "памп видео"). Covers Solana, BSC, and any GeckoTerminal network.
 ---
 
-# Pump video from a link — the 4-command pipeline
+# Pump video from a link — the default pipeline
 
-One token → one 12s 1080×1920 pump clip in the black pump.fun/Axiom UI (`PumpFunScreen`).
-Everything below runs from the repo root: `vibe-twitter-video-engine/`.
+One token → one 1080×1920 clip in the black pump.fun/Axiom UI (`PumpFunScreen`).
+**The house style is a REAL-TIME god candle that pumps AND dumps** — it looks
+like you hit RECORD on a live chart: one candle forming tick-by-tick, ripping,
+pulling back, ripping to the all-time high. It is NOT a timelapse of many
+candles scrolling by (that look was tried and rejected — "feels timelapsed").
+Everything runs from the repo root: `vibe-twitter-video-engine/`.
 
 ## The pipeline
 
@@ -15,57 +19,70 @@ Everything below runs from the repo root: `vibe-twitter-video-engine/`.
 #    Auto-detects BSC for 0x… addresses; --net=eth etc. for other chains.
 npm run fetch <pool-or-mint-or-symbol>
 
-# 2. ANALYZE — the chart story in one screen. NEVER skip this.
+# 2. ANALYZE — understand the arc (launch/min/peak/settle, the ATH idx). NEVER skip.
 node scripts/pumpfun/analyze.mjs <ticker> --at=500k
-#    → arc (launch/min/peak/settle), giga pump idx, sharpest pops,
-#      CLEAN rips (low-drawdown = no dumps to hide), level crossings.
 
-# 3. Iterate the WINDOW for free (~1s each) until the storyboard reads right:
-node scripts/pumpfun/window.mjs <ticker> --start=<…> --end=peak --pump-at=1 --dry
-
-# 4. Ship it — ONE command does window + render + 3 verify stills:
-node scripts/pumpfun/pump.mjs <ticker> --start=<…> --end=peak --pump-at=1
+# 3. RENDER — DEFAULT is the real-time pump-and-dump god candle. ONE command,
+#    NO flags: the engine picks the story itself and writes active.json (mode:live).
+node scripts/pumpfun/pump.mjs <ticker>
 #    → out/<TICKER>-en-<stamp>.mp4  +  out/verify/*-{s1,mid,end}.png
 ```
 
 ⚠️ Call the scripts with `node scripts/pumpfun/<x>.mjs …` **directly**, never
-`npm run … -- <flags>` — PowerShell drops everything after `--` and the window
-silently falls back to the full series (wrong video, no error).
+`npm run … -- <flags>` — PowerShell drops everything after `--`.
 
-Then **read** the 3 verify stills (1s / mid / end) — confirm the storyboard
-numbers match what's on screen. Add `--comp=VibeScreen` for the blue Vibe UI.
+## What the default does automatically (`engine.ts`)
 
-## Mapping user asks → window.mjs flags
+No flags needed — for a token that already pumped, `godPick` + `historicalGodLeg`
++ the `walkShape` anchors do all of this:
 
-| User says | Flags |
-|---|---|
-| "pump in the first second" | `--pump-at=1` (add `--pop-x=3` for a violent 3x pop) |
-| "start from $500K mcap" | `--start=500k` |
-| "show the giga pump" | `--start=idx:<giga start from analyze> --end=peak` |
-| "no dumps / mesmerizing / only up" | use a **clean rip** from analyze: `--start=idx:A --end=idx:B`, add `--pure` |
-| "continuous, with pullbacks, not one candle" | default timelapse mode already does this |
-| "end at the top" | `--end=peak` (default) |
-| "longer/shorter clip" | change `WINDOW_SEC` in `src/pumpfun-screen/engine.ts` (12 = 12s) |
+- **Bigger candle:** stylizes the whole run INTO the all-time high (leg foot →
+  ATH high) as ONE big live candle, not a single 1-minute candle.
+- **Pump AND dump:** the live price rips, pulls back, rips higher, pulls back,
+  then rips to the ATH — dips on the way up, not a straight vertical bar.
+- **Front-loaded:** the first pop lands by ~1s so it grabs attention immediately.
+- **Opens green:** the first frame is always a green candle (never red).
+- **Tick vs leg:** `godPick` compares the live tape against the historical leg
+  and features whichever pump is BIGGER (a token consolidating at its ATH still
+  shows its real run, not the recent chop).
 
-## Critical knowledge (why steps exist)
+To tune WHEN/HOW it moves (wave shape, timing, duration), see **pump-story**.
 
-- **fetch's "pump run-up" number lies for old pumps.** It measures the recent
-  ~300 trades only. A token that did 2800x hours ago can show "1.1x". The real
-  story is in the candles — that's what ANALYZE reads. Never judge a token by
-  the fetch summary.
-- **active.json is the single source.** `window.mjs` writes it with
-  `mode:"timelapse"`; `PumpFunScreen` picks it up with zero code edits.
-- **The storyboard table is the contract.** If sec-1 shows 3.5x and sec-12
-  shows 60x, that's the video. Don't render to "see how it looks" — fix the
-  window until the table reads right, then render once.
-- **Multiples are relative to the window's first candle open** (header
-  multiple, Peak badge). Choosing `--start` sets the whole multiple story.
-- After rendering, `out/<TICKER>-en-<timestamp>.mp4` is the deliverable.
+## Music (every post gets it)
 
-## When timelapse is the wrong tool
+`PumpFunScreen` plays `public/music/pump.mp3` at a quiet background level
+(volume `0.45` ≈ −21 LUFS). The file must be **pre-mastered to the track's
+DROP** so it hits from frame 0. To cut/replace it, see the **audio-clip-mastering**
+skill: slice from the drop onset, two-pass `loudnorm` to −14 LUFS TP −2, length
+= `WINDOW_SEC`. "Too loud/quiet" → change only the `volume` in `PumpFunScreen.tsx`.
 
-If the user wants the **single god-candle live-tick look** (one candle forming
-tick-by-tick in real time, header counting up) — that's the config path:
-`configs/<name>.json` + `npm run make <name> en`. See `remotion.md` §CORE
-PRINCIPLE. Timelapse = many candles fast-forwarded; god-candle = one candle
-live. "Continuous pump with dips" → timelapse. "Watch it rip live" → config.
+## Verify from the ACTUAL mp4, not just stills
+
+The pump-and-dump is a single candle whose body pulses — you must read MULTIPLE
+timepoints to see the rips and dips. Extract frames straight from the delivered
+mp4 and read them:
+
+```powershell
+ffmpeg -y -ss 2.5 -i out/<TICKER>-en-<stamp>.mp4 -frames:v 1 f.png   # repeat at 0, 4, 6, 9.9
+```
+
+Confirm: frame 0 is a green candle, the header mcap rips-and-dips (not flat), and
+the last frame lands on the ATH. Also verify audio: `ffmpeg -i <mp4> -af ebur128 -f null -`.
+
+## Critical knowledge
+
+- **fetch's "pump run-up" number lies for old pumps** (recent ~300 trades only).
+  A token that did 2800x hours ago can show "1.1x". The real story is in the
+  candles — ANALYZE reads them. Never judge a token by the fetch summary.
+- **active.json is the single source.** `pump.mjs` writes it (`mode:"live"`);
+  `PumpFunScreen` picks it up with zero code edits.
+- **Duration is `WINDOW_SEC`** in `engine.ts` (× 60fps). Change it there.
+- **Blue Vibe UI:** add `--comp=VibeScreen`. See **pump-render** for the UI map.
+- Deliverable = `out/<TICKER>-en-<timestamp>.mp4` (mention size + duration).
+
+## The opt-in timelapse path (rarely wanted)
+
+`--timelapse --start=idx:A --end=peak` routes through `window.mjs` for the
+fast-forward many-candles look. It "feels timelapsed" and was rejected as the
+default — only use it if the user explicitly asks for a scrolling multi-candle
+timelapse. Tuning lives in **pump-story**.

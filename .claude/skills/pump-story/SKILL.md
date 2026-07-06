@@ -1,85 +1,67 @@
 ---
 name: pump-story
-description: Tune a pump video's story — pump timing ("pump at second 1"), window start ("from $500K"), removing dumps ("долго дампится", "too much dumping", "make it mesmerizing"), continuity ("not one straight candle"), duration, hold-then-rip pacing. Use whenever the user critiques WHEN/HOW the chart moves in an existing video.
+description: Tune a pump video's motion — pump-and-dump wave shape ("add dips", "not a straight candle"), pump timing ("noticeable in the first second"), bigger/smaller candle, green first frame, "flat / no pump / same mcap", duration. Use whenever the user critiques WHEN or HOW the chart moves in an existing pump video.
 ---
 
 # Tuning the pump story
 
-The video's motion = **window** (which real candles) × **warp** (how playback
-time is spent on them). Almost every story complaint is fixed by re-windowing;
-only systemic pacing complaints are fixed by touching the warp.
+The default video is a **real-time god candle** (`mode:"live"`): ONE candle
+forming tick-by-tick that pumps and dumps its way to the all-time high. Its
+whole shape is a synthetic price path in `pricePath.ts`, driven by a `walkShape`
+passed from the historical branch of `buildTimeline` in `engine.ts`. Tune the
+story by editing that `walkShape` — NOT the timelapse warp (that only applies to
+the opt-in `--timelapse` path, covered at the bottom).
 
-## The warp (engine physics — read before touching anything)
+## The wave anchors — the main knob
 
-`buildTimelapse` in `src/pumpfun-screen/timelapse.ts` does not play candles
-evenly. Each step gets screen time by its **net directional move** over a
-±`WARP_WIN` window:
+`engine.ts`, historical branch, `walkShape.anchors`: an array of `[frac, level]`
+the live price walks through. `frac` = fraction of the clip (0→1). `level` =
+fraction of base→peak (0 = leg foot / open, 1 = the ATH). Smootherstep between
+anchors gives organic rips and pullbacks. Current default:
 
-- `WARP_FLOOR` (0.3) — minimum time any step gets (never freezes)
-- `WARP_GAIN` (6.0) — extra time the steepest step earns
-- `ACT_POW` (1.8) — contrast: >1 squashes slow grinds toward the floor,
-  only real rips dwell
-- `DOWN_DAMP` (0.12) — **directional**: dumps get 12% of the weight an equal
-  pump would; retraces fast-forward, rips dwell. This is why videos feel
-  "mesmerizing on pumps". Set to 1.0 for symmetric (old behavior).
+```ts
+anchors: [
+  [0.0, 0.04],  // opens a touch green  → first frame is a GREEN candle, never red
+  [0.13, 0.4],  // first pop            → noticeable pump by ~1s
+  [0.26, 0.26], // dip
+  [0.44, 0.62], // rip to a higher high
+  [0.58, 0.47], // dip
+  [0.78, 0.9],  // rip again
+  [0.88, 0.75], // final shakeout dip
+  [1.0, 1.0],   // rip into the ATH     → ends on the all-time high
+]
+```
 
-`scripts/pumpfun/window.mjs` parses these constants **live from the source**,
-so its storyboard always matches what will render. If you edit the constants,
-window.mjs stays correct automatically.
+Edit `npm run lint` then re-render (`node scripts/pumpfun/pump.mjs <ticker>`).
+Anchors change the price path, so a real render is needed (dry storyboards are
+a timelapse-only tool).
 
-## Solvers (window.mjs does this for you)
+## Playbooks (real-time default)
 
-Landing "pump at second N" requires solving *against* the warp — the warp
-dwells on the very pop you're featuring, pushing it later. Two modes, auto-picked:
+| User says | Fix |
+|---|---|
+| "straight candle / add pump and dump / dips on the way up" | Give `anchors` a wave (rip, dip, rip). Keep the last anchor at `1.0` so it ends on the ATH. |
+| "make the dips deeper / shallower" | Lower/raise the dip `level`s (e.g. `0.47` → `0.40` deeper). Keep dips above the previous dip for an uptrend. |
+| "pump not noticeable early / pump from the first second" | Move the first pop anchor earlier and higher (`[0.13, 0.4]` → `[0.10, 0.5]`); the front-load `boomPow` is `0.8`. |
+| "first frame is red" | Raise the first anchor `level` above 0 (it's `0.04`) so the candle opens with a small green body. |
+| "bigger candle" | The leg already runs foot→ATH. Widen the foot: raise `GOD_LEG_LOOKBACK` in `engine.ts` so the leg starts lower/earlier (bigger multiple). |
+| "flat / no pump / same marketcap" | `godPick` chose the recent tape chop over the historical leg. It compares them and takes the bigger; if a chop blip still wins, raise `GOD_TICK_MIN_MOVE`. Verify with the frame-extraction check in **pump-render**. |
+| "ends on a dump / should end at the top" | Last anchor must be `[1.0, 1.0]`. |
+| "longer / shorter clip (10s / 8s)" | `WINDOW_SEC` in `engine.ts` (× 60fps). Duration is derived, never hardcode frames. |
 
-- **SHIFT** (slice ≤ `--slots`): keeps candles raw, slides the window start so
-  the breakout lands at `--pump-at` seconds post-warp.
-- **BUCKET** (slice > `--slots`): true OHLC re-aggregation to `--slots` candles;
-  solves how many slots the opening pop occupies. Wicks/dips survive
-  aggregation, so it still looks organic.
+## Why "flat" happens (know this)
 
-The printed `lands at X.XXs` is honest: if the best achievable is 1.9s, it says
-so — a longer runway physically can't land earlier without bucketing harder.
+`godPick` runs on the fetched data: strongest net-up tape minute vs the
+`historicalGodLeg` (foot→ATH). The live tape only wins if it is a real rip AND
+≥ the leg. A token now consolidating at its ATH has a chop-y recent tape — if it
+wrongly wins, the clip looks flat at the current price. The leg comparison fixes
+this; confirm by extracting mp4 frames (header mcap must rip-and-dip, not sit flat).
 
-## Playbooks
+## The timelapse warp (opt-in `--timelapse` only)
 
-**"Pump must hit in the first second (300%+)"**
-`node scripts/pumpfun/window.mjs <t> --start=<base> --pump-at=1 --pop-x=3`
-Check storyboard sec-1 shows ≥3x. If not: raise `--pop-x` (more candles
-compressed into the pop) or move `--start` closer to the breakout.
-
-**"It dumps for too long at second N / close on the dump"**
-A dump **chronologically adjacent to the featured pop cannot be warped away** —
-`DOWN_DAMP` already fast-forwards it; if it still dominates, the window is
-wrong, not the warp. Re-window:
-1. `analyze` → find a **clean rip** (maxDD <13%) — feature that instead.
-2. Or open at the local bottom: `--pure` trims the start to the lowest close,
-   so the clip only goes up.
-3. Or end earlier: `--end=idx:<peak of the featured leg>` — end ON the top,
-   nothing after it to dump.
-
-**"Everything ~flat then one option explodes" / "hold then rip"**
-Choose `--start` at a consolidation (analyze's arc-table shows flats), the
-breakout lands per `--pump-at`. The warp fast-forwards the flat automatically.
-
-**"Continuous pump, not one straight candle"**
-That's timelapse mode (window.mjs writes it). The opposite complaint ("I want
-ONE candle ripping live") → god-candle config path (`configs/` + `npm run make`).
-
-**"Make the clip 15s / 8s"**
-`WINDOW_SEC` in `src/pumpfun-screen/engine.ts` — duration is derived
-(`WINDOW_SEC × 60fps`), never hardcode frames. Storyboard tables adapt
-automatically (window.mjs parses WINDOW_SEC too).
-
-## Iterate cheap, render once
-
-`--dry` prints the storyboard without writing active.json. Loop on flags until
-the per-second table tells the story the user asked for, THEN write + render.
-A render is ~2 min; a dry storyboard is ~1 s. Never binary-search by rendering.
-
-## Editing the warp itself (rare)
-
-Only for systemic complaints across all videos ("everything feels slow/jumpy"):
-edit the constants in `timelapse.ts`, run `npm run lint`, re-render. Raising
-`ACT_POW` → only the steepest moves get time. Raising `DOWN_DAMP` → dumps get
-more screen time. Keep `WARP_FLOOR ≥ 0.2` or flat stretches strobe.
+`--timelapse` routes through `window.mjs` (mode `"timelapse"`), a fast-forward of
+many real candles with a directional warp (`WARP_*`/`DOWN_DAMP` in `timelapse.ts`,
+parsed live by `window.mjs`). Iterate `window … --dry` (~1s) on `--start/--end/
+--pump-at/--pure` until the per-second storyboard reads right, then render. This
+look "feels timelapsed" and is NOT the house default — only tune it when the user
+explicitly asked for the scrolling multi-candle timelapse.

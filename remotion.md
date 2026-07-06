@@ -8,27 +8,29 @@ Canonical instruction file for Claude Code, Cursor, Codex, and any other agent w
 
 ## ⚡ One-minute workflow — ALWAYS use these, never hand-roll the math
 
-Every pump-video change is these commands. Reaching for `node -e` chart math or
-rendering-to-see-how-it-looks means you skipped the tooling. Don't.
+The house style is a **real-time god candle that pumps AND dumps** (one candle
+forming live, ripping to the ATH) — NOT a timelapse of scrolling candles. Every
+pump-video is these commands; reaching for `node -e` chart math means you skipped
+the tooling.
 
 ```
-npm run fetch <pool|mint|symbol>                                  # real candles + avatar
-node scripts/pumpfun/analyze.mjs <ticker> [--at=500k]             # chart story in one screen
-node scripts/pumpfun/window.mjs  <ticker> --start=… --pump-at=1 --dry  # FREE: slice + solve + per-second storyboard
-node scripts/pumpfun/pump.mjs    <ticker> --start=… --pump-at=1        # window + render + 3 verify stills, ONE command
+npm run fetch <pool|mint|symbol>                       # real candles + avatar
+node scripts/pumpfun/analyze.mjs <ticker> [--at=500k]  # chart story in one screen
+node scripts/pumpfun/pump.mjs    <ticker>              # DEFAULT: real-time pump-and-dump, render + stills
 ```
 
 ⚠️ Call these scripts with **`node scripts/pumpfun/<x>.mjs …` directly** — do
-NOT use `npm run … -- <flags>`; PowerShell drops the args after `--` and the
-window silently falls back to the full series.
+NOT use `npm run … -- <flags>`; PowerShell drops the args after `--`.
 
-**The loop:** iterate `window … --dry` (≈1 s each) until the storyboard table
-reads the story the user asked for, then `pump …` once. The storyboard IS the
-video — never render blind to "check".
+`pump.mjs <ticker>` with no flags writes `active.json` (`mode:"live"`) and
+renders — `godPick` + `historicalGodLeg` + the `walkShape` anchors in `engine.ts`
+pick the biggest run, shape the pump-and-dump wave, front-load it, and open green.
+Then **read frames from the actual mp4** (`ffmpeg -ss`) to verify. Tuning lives in
+the three skills below. A code edit (`walkShape`, `WINDOW_SEC`) needs `npm run
+lint` before rendering.
 
-`window.mjs` replicates the timelapse warp with constants parsed **live** from
-`timelapse.ts`, so it stays correct even after you edit the warp. A code edit
-(warp constants, `WINDOW_SEC`) still needs `npm run lint` before `pump`.
+The opt-in `--timelapse --start=… --end=peak --dry` path (fast-forward many
+candles) still exists but "feels timelapsed" — only for explicit requests.
 
 Deep knowledge lives in three skills (`.claude/skills/`, auto-loaded at session
 start — a fresh session fires them by request phrase):
@@ -185,12 +187,12 @@ Hits **GeckoTerminal** (`api.geckoterminal.com`, no key, ~30 req/min — it pace
 
 ## The engine model (`engine.ts`)
 
-`buildTimeline(data, {totalFrames, fps})` returns one `FrameView` per frame; `PumpFunScreen` just indexes it by `useCurrentFrame()`. The model is **true real-time, tick-by-tick, across a single candle boundary**:
+`buildTimeline(data, {totalFrames, fps})` returns one `FrameView` per frame; `PumpFunScreen` just indexes it by `useCurrentFrame()`. The model is **true real-time** (1 video-second = 1 real-second, `WINDOW_SEC` long), one live candle forming:
 
-- It picks the **"god minute"** — the 60s bucket with the largest intra-minute move — and plays a `WINDOW_SEC` (24s) window around its open, arriving `PREV_TAIL_SEC` (5s) before the boundary.
-- The previous candle ticks out and **closes** on the boundary; the god candle then **opens and forms tick-by-tick** for the rest of the clip. Exactly one boundary animates; the settled run-up sits to the left as real context.
-- Within-candle motion is the **real tick staircase** replayed by `pricePath.ts` — never a synthetic random walk. The only synthetic motion is the live-edge breathing chop.
-- `camera.ts` is a **steady hand**: mostly still (micro-drift only), with one or two deliberate ease-in-out gestures (~35% and ~70% of the timeline) that land with no overshoot. Don't make it fidgety.
+- `godPick` chooses the story: the strongest net-up tape minute vs `historicalGodLeg` (the run foot→ATH), whichever pump is BIGGER. Most already-pumped tokens take the leg (candle-backed, `tickBacked:false`).
+- **Live tape (rare):** the god candle replays the **real tick staircase** via `pricePath.ts`, arriving `PREV_TAIL_SEC` before the boundary — real within-candle motion.
+- **Historical leg (default):** no ticks reach that far back, so `pricePath.ts` draws a **synthetic pump-and-dump walk** (`synthWalk` + `walkShape.anchors`) from the leg foot to the ATH — rip, dip, rip, opens green, front-loaded. The macro is stylized; the foot and ATH are real OHLC.
+- `camera.ts` is a **steady hand**: mostly still, one or two deliberate ease-in-out gestures that land with no overshoot. Don't make it fidgety.
 - `FrameView` carries everything the components draw — mcap, multiple, dynamic peak, candles, tape, pulses. Add a field there, populate it in `buildTimeline`, read it in the component.
 
 ## Style & theme (`theme.ts`)

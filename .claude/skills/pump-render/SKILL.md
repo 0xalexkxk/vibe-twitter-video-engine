@@ -25,42 +25,58 @@ token can be rendered in any of them without data changes.
 ## Render commands (PowerShell)
 
 ```powershell
-# Named output out/<TICKER>-<lang>-<timestamp>.mp4 — the standard deliverable:
+# STANDARD deliverable — real-time pump-and-dump god candle, writes active.json
+# (mode:live), renders out/<TICKER>-en-<stamp>.mp4 + 3 verify stills:
+node scripts/pumpfun/pump.mjs <ticker>            # add --comp=VibeScreen for blue UI
+
+# Lower-level: render whatever active.json holds, named output:
 $env:MAKE_COMPOSITION="PumpFunScreen"; $env:MAKE_LANG="en"; node scripts/render.mjs
 
 # Any composition directly (fixed filename):
 node node_modules/@remotion/cli/remotion-cli.js render src/index.ts <CompositionId> out/<name>.mp4
-
-# Config-driven god-candle video (synthetic pump per configs/<name>.json):
-npm run make <config-name> en     # or: zh | all
 ```
 
 Gate any **code** change with `npm run lint` (tsc) before rendering.
 Data-only changes (active.json) don't need lint.
 
-## Verification loop — stills, not vibes
+## Music — mastered file, quiet playback
 
-Never ship a render unwatched. Frames = seconds × fps (60 for mobile comps):
+Every post has music: `PumpFunScreen` plays `public/music/pump.mp3` at volume
+`0.45` (≈ −21 LUFS — a quiet background bed). The mp3 must be **pre-mastered to
+the track's DROP** (length = `WINDOW_SEC`, −14 LUFS, TP −2 dB) so it hits from
+frame 0. Cut/replace it with the **audio-clip-mastering** skill. "Too loud/quiet"
+= change ONLY the `volume` prop in `PumpFunScreen.tsx` (~1 dB per 0.05 step) —
+don't re-master the file.
+
+## Verification — read frames from the ACTUAL mp4
+
+The pump-and-dump is ONE candle whose body pulses, so a single still lies. After
+rendering, extract several frames straight from the delivered mp4 and **read
+them** — this is what the user actually sees:
 
 ```powershell
-node node_modules/@remotion/cli/remotion-cli.js still src/index.ts PumpFunScreen "$env:TEMP\v-60.png" --frame=60
+ffmpeg -y -ss 0   -i out/<TICKER>-en-<stamp>.mp4 -frames:v 1 f0.png    # frame 0
+ffmpeg -y -ss 2.5 -i out/<TICKER>-en-<stamp>.mp4 -frames:v 1 f25.png   # + 5.0, 7.5, 9.9
 ```
 
-Check three moments, **read the images**:
-1. **~1 s** (frame 60) — did the promised pop land? Header multiple / Peak badge right?
-2. **mid** — is the climb organic (wicks, red candles present), tape moving, avatar loaded?
-3. **last second** — does it end on the intended peak/settle?
+Confirm, in order:
+1. **Frame 0** — a GREEN candle (never red), header already ticking up.
+2. **Across the clip** — the header mcap RIPS and DIPS (not flat, not one
+   straight climb); rejection wicks on the pullbacks.
+3. **Last frame** — lands on the ATH / intended top.
+4. **Audio** — `ffmpeg -i <mp4> -af ebur128 -f null -` reads ~ −21 LUFS.
 
-What you're comparing: the window.mjs **storyboard table** vs what the frame
-actually shows. Numbers off → window/data problem. Numbers right but looks
-wrong → component problem. Fix the right layer.
+Numbers wrong → data/`godPick` problem (see **pump-story** "flat"). Numbers
+right but looks wrong → component problem. Fix the right layer.
 
 ## Common failures
 
 - **Disk full** → renders die mid-encode. Free space: delete stale `out/*.mp4`
   iterations and `node_modules/.remotion` (Chrome shell re-downloads, ~460 MB).
 - **Wrong token on screen** → active.json is the single source; re-run
-  window.mjs (it overwrites active.json), no code edits needed.
+  `pump.mjs <ticker>` (it overwrites active.json), no code edits needed.
+- **Flat clip / no pump** → `godPick` featured the recent tape chop, not the
+  historical run. See **pump-story** "flat"; verify by reading mp4 frames.
 - **Text reflows on frame 1** → a font wasn't gated; every composition must
   await its fonts via `delayRender`/`continueRender` (see `theme.ts` FONT_READY).
 - **"Bitcoin 40x" subtitle in Vibe comps** → hardcoded placeholder in
