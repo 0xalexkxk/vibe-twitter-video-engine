@@ -29,13 +29,36 @@ import type {
  * ------------------------------------------------------------------ */
 
 export const PREV_TAIL_SEC = 1;
-export const WINDOW_SEC = 12;
+export const WINDOW_SEC = 10;
 export const LIVE_CANDLE_SEC = 60;
 
 /* A live tape rip must move at least this much within its best minute for the
  * tick-based god minute to win. Below it the tape is just chop and the real
  * story lives in the candle history instead. */
 const GOD_TICK_MIN_MOVE = 1.15;
+
+/* How far back from the all-time-high candle we look for the foot of the final
+ * rip. The strongest run INTO the ATH becomes the god candle. */
+const GOD_LEG_LOOKBACK = 90;
+
+/** The historical "god leg": when the live tape is too quiet to carry the pump,
+ *  we stylize the chart's strongest run INTO its all-time high as ONE big live
+ *  candle. peakIdx = the highest candle; baseIdx = the lowest low within a
+ *  lookback before it (the foot the final rip launched from). The forming god
+ *  candle then rips baseFoot -> legPeak, so it is BIG and lands exactly on the
+ *  ATH with the Peak badge ticking up the whole way. Pure over candles. */
+export function historicalGodLeg(candles: Candle[]): {
+  baseIdx: number;
+  peakIdx: number;
+} {
+  let peakIdx = 0;
+  for (let i = 1; i < candles.length; i++)
+    if (candles[i].h > candles[peakIdx].h) peakIdx = i;
+  let baseIdx = Math.max(0, peakIdx - GOD_LEG_LOOKBACK);
+  for (let i = baseIdx; i < peakIdx; i++)
+    if (candles[i].l < candles[baseIdx].l) baseIdx = i;
+  return { baseIdx, peakIdx };
+}
 
 /** The god pick: which minute the clip watches, and whether real ticks back it.
  *
@@ -70,13 +93,30 @@ function godPick(data: ChartData): { gMin: number; tickBacked: boolean } {
       bestKey = k;
     }
   }
-  if (bestKey !== null && bestMove >= GOD_TICK_MIN_MOVE) {
+  // The pump the candle history tells: the strongest run INTO the all-time
+  // high, stylized as ONE big live candle (baseFoot -> ATH). Measure it so we
+  // can compare against the live tape below.
+  const leg = historicalGodLeg(data.candles);
+  const legBase = data.candles[leg.baseIdx];
+  const legPeak = data.candles[leg.peakIdx];
+  const legValid =
+    leg.peakIdx > leg.baseIdx && legBase.l > 0 && legPeak.h >= legBase.l * 1.15;
+  const legMult = legValid ? legPeak.h / legBase.l : 0;
+
+  // The live tape wins ONLY when it is both a real rip (>= threshold) AND at
+  // least as big as the historical leg. Otherwise a small recent chop blip
+  // would hide the far bigger pump that already printed in the candles (e.g. a
+  // token now consolidating at its ATH after a 3x run).
+  if (bestKey !== null && bestMove >= GOD_TICK_MIN_MOVE && bestMove >= legMult) {
     return { gMin: bestKey * 60, tickBacked: true };
   }
+  if (legValid) {
+    return { gMin: Math.floor(legBase.t / 60) * 60, tickBacked: false };
+  }
 
-  // Quiet tape: the pump lives in the candle history. Scan for the biggest
-  // green candle; an ATH-breaking candle wins the tie when its move is at
-  // least ~half as strong as the raw biggest (Peak badge ticks up live).
+  // Fallback: no clean leg → the single biggest green candle; an ATH-breaking
+  // candle wins the tie when its move is at least ~half as strong as the raw
+  // biggest (Peak badge ticks up live).
   let bestIdx = -1;
   let bestScore = 1;
   let bestAthIdx = -1;
@@ -247,6 +287,9 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
   let liveTicks = ticks;
   const historical = !tickBacked && inWin.length < 8;
   if (historical) {
+    // The god candle opens at the leg's foot (prev close before gMin) and rips
+    // all the way to the leg PEAK high (the all-time high), not just this one
+    // minute's high — so the single live candle is BIG and ends on the ATH.
     const god = candles.find(
       (c) => c.t >= gMin && c.t < gMin + LIVE_CANDLE_SEC,
     );
@@ -255,8 +298,9 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
       if (c.t < gMin) prevC = c;
       else break;
     }
+    const { peakIdx } = historicalGodLeg(candles);
     winBase = prevC ? prevC.c : god ? god.o : winBase;
-    winPeak = god ? god.h : winPeak;
+    winPeak = candles[peakIdx] ? candles[peakIdx].h : winPeak;
     liveTicks = []; // no real staircase exists here: force the synth walk
   }
 
@@ -271,7 +315,10 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
     fps,
     pumpWindow: { startT: T0, endT: T1, basePrice: winBase, peakPrice: winPeak },
     walkShape: historical
-      ? { riseStart: 0.02, boomPow: 1.15, settleStart: 0.9 }
+      ? // Front-loaded HARD: rises from frame 0 with an ease-out climb
+        // (boomPow < 1) so the pump is unmistakably ripping in the first
+        // second, then keeps climbing to the ATH for a big finish.
+        { riseStart: 0.01, boomPow: 0.8, settleStart: 0.94 }
       : undefined,
   });
 
