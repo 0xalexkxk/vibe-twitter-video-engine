@@ -324,7 +324,7 @@ export function buildTimeline(data: ChartData, cfg: EngineConfig): FrameView[] {
           boomPow: 0.8,
           settleStart: 0.94,
           anchors: [
-            [0.0, 0.0],
+            [0.0, 0.04], // open already a touch green (first frame is a green candle, never red)
             [0.13, 0.4], // pop off the base (noticeable in the first second)
             [0.26, 0.26], // dip
             [0.44, 0.62], // rip to a higher high
